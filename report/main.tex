@@ -1,0 +1,59 @@
+% XeLaTeX, Vietnamese. See README.md for table generation and build commands.
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[margin=2.5cm]{geometry}
+\makeatletter
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname\hspace{0.45em}}
+\makeatother
+\usepackage{booktabs}
+\usepackage{multirow}
+\newcommand{\accup}{\textit{acc}\textcolor{red!75!black}{$\uparrow$}}
+\newcommand{\errdn}{\textit{err}\textcolor{green!55!black}{$\downarrow$}}
+\newenvironment{scoretable}[1]{%
+  \small\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.18}%
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{5}{rr}@{}}\toprule
+  \textbf{#1} & \multicolumn{2}{c}{\textbf{C0}} & \multicolumn{2}{c}{\textbf{+ST}} &
+  \multicolumn{2}{c}{\textbf{+F}} & \multicolumn{2}{c}{\textbf{+CE}} & \multicolumn{2}{c}{\textbf{+SET}}\\
+  \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+  & ACC$\uparrow$ & ERR$\downarrow$ & ACC$\uparrow$ & ERR$\downarrow$
+  & ACC$\uparrow$ & ERR$\downarrow$ & ACC$\uparrow$ & ERR$\downarrow$ & ACC$\uparrow$ & ERR$\downarrow$\\
+  \midrule
+}{\bottomrule\end{tabular*}}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage[section]{placeins}
+\usepackage[unicode,hidelinks]{hyperref}
+\renewcommand{\abstractname}{Tóm tắt}
+\renewenvironment{abstract}
+  {\par\noindent{\large\bfseries\abstractname\par}\smallskip\noindent\ignorespaces}
+  {\par}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\figurename}{Hình}
+\newcommand{\todo}[1]{\textit{[#1]}}
+\title{Choosing What Small Language Models Read: Evidence Selection under a Context Budget in MiniRAG}
+\author{%
+  Nguyễn Xuân Hùng
+  \and
+  Nguyễn Hữu Anh Tài
+  \and
+  Lê Huy Đức
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\input{sections/full_mhr}
+
+\bibliographystyle{IEEEtran}
+\begingroup
+\small
+\bibliography{refs}
+\endgroup
+
+
+
+\end{document}

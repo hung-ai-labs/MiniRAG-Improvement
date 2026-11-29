@@ -1,0 +1,35 @@
+\section{Từ đoạn tìm thấy đến bằng chứng mô hình được đọc}
+
+MiniRAG có thể tìm đúng thực thể nhưng vẫn bỏ sót đoạn chứa dữ kiện cần để trả lời. Khi nhiều đoạn cùng nhắc đến một thực thể, đoạn chứa dữ kiện ấy có thể đứng ngoài nhóm ứng viên được xét hoặc đứng quá thấp để lọt vào ngân sách nguồn. Tại bước chọn đoạn trong Hình~\ref{fig:context-choice}, chúng tôi mở rộng tập ứng viên, học lại thứ tự ưu tiên và xét phần thông tin mỗi đoạn bổ sung cho ngữ cảnh.
+
+\subsection{Đoạn nào đáng đưa lên trước?}
+Xét một câu hỏi minh họa: \emph{Ai tổ chức hội thảo X ngày 2024-05-14?} Tên hội thảo có thể dẫn tới thông báo của nhiều năm. Ngày ghi trong câu hỏi cung cấp một mốc để ưu tiên nguồn. Bước \textbf{ST} khai thác căn cứ này bằng cách đối chiếu mốc trong câu hỏi với thời điểm hội thoại hoặc ngày xuất bản của bài báo. Nếu bộ phân tích không nhận diện được mốc ngày hoặc tháng, ST giữ thứ tự của MiniRAG.
+
+Ngay trong cùng một năm, danh sách vẫn có thể chứa cả thông báo mở đăng ký, chương trình và bài tổng kết hội thảo. Một đoạn đứng thấp theo một tín hiệu có thể được nhiều đường đi từ thực thể trong câu hỏi cùng dẫn tới. Bước \textbf{F} mở rộng danh sách được xét rồi học cách phối hợp 18 đặc trưng của từng đoạn, trong đó có hạng truy xuất, đường đi trên đồ thị và độ khớp thời gian.
+
+Câu hỏi trong ví dụ yêu cầu xác định vai trò \emph{người tổ chức}. Một đoạn liệt kê diễn giả vẫn có thể khớp tên hội thảo và ngày diễn ra. Bước \textbf{CE} bổ sung một tín hiệu từ chính lời văn: cross-encoder \texttt{ms-marco-MiniLM-L6-v2} đọc chung câu hỏi với từng đoạn trong danh sách của F. Chúng tôi giữ cố định trọng số của cross-encoder và dùng điểm đầu ra cùng 18 đặc trưng của F để khớp lại bộ hồi quy logistic.
+
+\paragraph{Điểm bằng chứng của một đoạn.}
+Gọi $P(q)$ là tập đoạn ứng viên cho câu hỏi $q$ và $x_c$ là vectơ đặc trưng của đoạn $c$. Với đặc trưng $j$, đặt $z_{cj}=(x_{cj}-\mu_j)/s_j$, trong đó $\mu_j$ và $s_j$ là trung bình và độ lệch chuẩn trên các mẫu huấn luyện. Đặt $s_j=1$ nếu đặc trưng có phương sai bằng không. Hồi quy logistic học hệ số $w$ và hệ số chặn $b$ từ nhãn bằng chứng của từng cặp câu hỏi và đoạn. Điểm $p_c$ là xác suất mô hình gán cho lớp bằng chứng,
+\[
+ p_c=\frac{1}{1+\exp[-(b+w^\top z_c)]}.
+\]
+Hạng truy xuất ban đầu và điểm đồ thị mô tả mức ưu tiên mà MiniRAG đã gán cho đoạn. Số đường đi từ thực thể hạt giống và số nhóm từ khóa giúp phân biệt đoạn xuất hiện trên nhiều đường với đoạn chỉ xuất hiện trên một đường. Mức khớp ngày, vị trí trong tài liệu và độ dài bổ sung các dấu hiệu có thể thay đổi ngay cả khi hai đoạn cùng nhắc tới một thực thể. Ở cấu hình CE, đầu vào của hồi quy có thêm logit do cross-encoder tính trên cặp $(q,c)$. Cách kết hợp này cho phép học trọng số của tín hiệu ngữ nghĩa cùng với tín hiệu truy xuất trên tập phát triển.
+
+F và CE xếp các đoạn theo $p_c$ giảm dần, giữ thứ tự ứng viên ban đầu khi bằng điểm, rồi thêm nguyên đoạn theo thứ tự cho đến đoạn đầu tiên làm vượt ngân sách. Vì vậy thứ hạng ảnh hưởng đồng thời đến nội dung và độ dài ngữ cảnh. Một đoạn dài xuất hiện sớm có thể ngăn những đoạn ngắn phía sau được đưa vào. Việc giữ nguyên quy tắc đóng gói khi so F với CE giúp quy thay đổi ở bước này về cách xếp các ứng viên.
+
+\subsection{Khi đã có một đoạn, đoạn nào còn đáng thêm?}
+Nếu câu hỏi yêu cầu so sánh đơn vị tổ chức hội thảo qua hai năm, hai bản tin về năm 2024 đều có thể được CE chấm cao. Sau khi đã chọn bản tin thứ nhất, một thông báo về năm còn lại có thể giúp hoàn thành phép so sánh. Điểm của từng cặp câu hỏi và đoạn văn vẫn giữ nguyên sau lần chọn đầu tiên. Bước \textbf{SET} dùng các điểm đó để ước lượng phần bằng chứng một đoạn còn có thể bổ sung cho tập đã chọn, rồi cân phần bổ sung với số token mà đoạn chiếm.
+Gọi $S$ là tập đoạn đã chọn, $d(c)$ là tài liệu chứa đoạn $c$, và $P_f$ là các ứng viên hỗ trợ khía cạnh $f$ của câu hỏi. Với một từ khóa, $P_f$ gồm các đoạn thuộc đường đi từ thực thể hạt giống của từ khóa đó. Với một mốc thời gian, $P_f$ gồm các đoạn có thời gian nguồn khớp mốc. Cả hai tập hỗ trợ đều giới hạn trong $P(q)$. Đặt $w_f=\log(1+|P(q)|/|P_f|)$ cho những khía cạnh có ít nhất một đoạn hỗ trợ. Gọi $\beta\geq 0$ là trọng số của độ phủ khía cạnh so với độ phủ tài liệu. Với quy ước tích trên tập rỗng bằng 1, hàm chọn tập là
+\begin{eqnarray*}
+ U(S)&=&\sum_d \left[1-\prod_{c\in S:\,d(c)=d}(1-p_c)\right]\\
+ &&{}+\beta\sum_f w_f\left[1-\prod_{c\in S\cap P_f}(1-p_c)\right].
+\end{eqnarray*}
+Số hạng thứ nhất giảm phần thưởng cho đoạn tiếp theo lấy từ cùng tài liệu. Chẳng hạn, sau khi chọn một đoạn có điểm $0{,}8$, một đoạn khác cùng tài liệu có điểm $0{,}5$ chỉ đóng góp thêm $0{,}1$ cho số hạng tài liệu. Đoạn có cùng điểm từ một tài liệu chưa chọn đóng góp $0{,}5$. Đây là ví dụ tính theo hàm mục tiêu. Việc đoạn thứ hai có thực sự chứa một dữ kiện mới còn phụ thuộc vào văn bản.
+
+Khởi tạo $S=\emptyset$. Với ngân sách $B$, độ dài đoạn $\ell_c$ tính bằng token và $L(S)=\sum_{u\in S}\ell_u$, thuật toán chọn
+\[
+ c^\star\in\mathop{\rm arg\,max}_{c\in P(q)\setminus S,\;L(S)+\ell_c\le B}
+ \frac{1000}{\ell_c}\bigl[U(S\cup\{c\})-U(S)\bigr].
+\]
+Hệ số 1000 biểu thị lợi ích trên mỗi nghìn token. Thuật toán dừng khi hết đoạn vừa ngân sách hoặc khi tỷ số lớn nhất nhỏ hơn ngưỡng $\tau$. Nếu có nhiều đoạn cùng đạt cực đại, đoạn đứng trước trong danh sách ứng viên được chọn. Mỗi đoạn được thêm nguyên vẹn vào phần nguồn theo thứ tự chọn.

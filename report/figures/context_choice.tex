@@ -1,0 +1,48 @@
+\begin{tikzpicture}[
+  font=\small, x=1cm,y=1cm,
+  block/.style={draw=black!45, rounded corners=2pt, fill=white,
+                align=center, inner sep=5pt, minimum height=9mm},
+  phase/.style={anchor=west,font=\small\bfseries,text=black!80},
+  flow/.style={->,>=stealth,thick,draw=black!70},
+  entity/.style={circle,draw=teal!70!black,fill=teal!10,inner sep=2pt},
+  chunk/.style={draw=teal!70!black,fill=white,inner sep=2pt}]
+  \fill[teal!5,rounded corners] (0,0) rectangle (15.4,-2.65);
+  \node[phase] at (.25,-.34) {Lập chỉ mục kho tài liệu};
+  \node[block] (docs) at (1.4,-1.55) {Tài liệu};
+  \node[block] (split) at (4,-1.55) {Chia đoạn};
+  \node[block] (extract) at (7.25,-1.55) {Trích thực thể\\và quan hệ};
+  \node[font=\small\bfseries] at (12.4,-.76) {Đồ thị dị thể};
+  \node[chunk] (d1) at (10.4,-1.55) {$d_1$};
+  \node[entity] (e1) at (11.7,-1.55) {$e_1$};
+  \node[entity] (e2) at (13,-1.55) {$e_2$};
+  \node[chunk] (d2) at (14.3,-1.55) {$d_2$};
+  \draw (d1)--(e1)--(e2)--(d2);
+  \node[font=\footnotesize] at (12.4,-2.16) {$d$ là đoạn nguồn, $e$ là thực thể};
+  \draw[flow] (docs)--(split); \draw[flow] (split)--(extract);
+  \draw[flow] (extract)--(9.72,-1.55);
+
+  \fill[black!4,rounded corners] (0,-2.83) rectangle (15.4,-6.25);
+  \node[phase] at (.25,-3.2) {Truy xuất cho từng câu hỏi};
+  \node[block] (q) at (1.35,-4.85) {Câu hỏi};
+  \node[block,text width=3.45cm] (parse) at (5.05,-4.18)
+     {Nhận diện thực thể,\\dự đoán kiểu đáp án};
+  \node[block,text width=5.1cm] (paths) at (11.75,-4.18)
+     {Khớp nút xuất phát, xếp hạng đường đi\\và lần về các đoạn nguồn};
+  \node[block,text width=3.45cm] (vec) at (5.05,-5.56)
+     {Tìm đoạn tương đồng\\với câu hỏi bằng vectơ};
+  \node[block,text width=5.1cm] (pool) at (11.75,-5.56)
+     {Tổng hợp các đoạn ứng viên};
+  \draw[flow] (q.east)--++(.4,0) |- (parse.west);
+  \draw[flow] (q.east)--++(.4,0) |- (vec.west);
+  \draw[flow] (parse)--(paths); \draw[flow] (paths)--(pool);
+  \draw[flow] (vec)--(pool);
+  \draw[flow] (12.45,-2.46)--(12.45,-3.73);
+
+  \node[block,draw=teal!70!black,very thick,fill=teal!5,text width=5.1cm] (sources) at (11.75,-7.17)
+      {\textbf{Chọn đoạn cho ngữ cảnh}\\Thứ tự gốc hoặc bộ chọn của nhóm};
+  \node[block,text width=3.6cm] (reader) at (5.75,-7.17)
+      {Mô hình ngôn ngữ nhỏ\\{\footnotesize Câu hỏi, thực thể, đoạn đã chọn}};
+  \node[block] (answer) at (1.55,-7.17) {Câu trả lời};
+  \draw[flow] (pool)--(sources); \draw[flow] (sources)--(reader);
+  \draw[flow] (reader)--(answer);
+\end{tikzpicture}

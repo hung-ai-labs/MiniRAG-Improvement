@@ -1,0 +1,20 @@
+% ACC and agreement in percent. Deltas in percentage points.
+% n is the CE/SET matched question count. Agreement uses all complete answer instances.
+% Valid requires a three-class majority from both judges. Cohen's kappa uses the same rows.
+\begingroup\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrrrrcrrr}\toprule
+ & & \multicolumn{3}{c}{DeepSeek ACC} & \multicolumn{3}{c}{Gemini ACC} & & \multicolumn{3}{c}{Inter-judge}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){10-12}
+Run & $n$ & CE & SET & $\Delta$ & CE & SET & $\Delta$ & Same sign & Valid & All & $\kappa$\\
+\midrule\multicolumn{12}{l}{\textbf{LiHua-World}}\\
+1 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+2 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+3 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+\multicolumn{9}{l}{Pooled agreement} & -- & -- & --\\
+\midrule\multicolumn{12}{l}{\textbf{MultiHop-RAG}}\\
+101 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+202 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+303 & 0 & -- & -- & -- & -- & -- & -- & -- & -- & -- & --\\
+\multicolumn{9}{l}{Pooled agreement} & -- & -- & --\\
+\bottomrule\end{tabular}
+\endgroup
