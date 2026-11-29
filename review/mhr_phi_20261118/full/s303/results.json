@@ -1,0 +1,64 @@
+{
+  "generation_seed": 303,
+  "judge": "gemini-3.5-flash-lite",
+  "n_full": 2556,
+  "n_existing": 2156,
+  "n_pending": 0,
+  "arms": {
+    "C0": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1451,
+        "neither": 556,
+        "error": 547,
+        "no_majority": 2
+      },
+      "acc": 56.768388106416275,
+      "err": 21.400625978090765
+    },
+    "ST": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1492,
+        "neither": 509,
+        "error": 555
+      },
+      "acc": 58.37245696400626,
+      "err": 21.71361502347418
+    },
+    "F": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1600,
+        "error": 559,
+        "neither": 391,
+        "no_majority": 6
+      },
+      "acc": 62.59780907668232,
+      "err": 21.870109546165885
+    },
+    "CE": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1601,
+        "error": 588,
+        "neither": 361,
+        "no_majority": 6
+      },
+      "acc": 62.63693270735524,
+      "err": 23.004694835680752
+    },
+    "SET": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1658,
+        "neither": 361,
+        "error": 534,
+        "no_majority": 3
+      },
+      "acc": 64.86697965571204,
+      "err": 20.892018779342724
+    }
+  },
+  "model": "microsoft/Phi-3.5-mini-instruct"
+}

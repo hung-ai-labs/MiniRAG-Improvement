@@ -11,11 +11,13 @@ from . import profile
 MODULE = 'reproduce.mhr_phi.launch'
 C0_MODULE = 'reproduce.mhr_phi.c0'
 SECONDARY_MODULE = 'reproduce.mhr_phi.secondary'
+FULL_MODULE = 'reproduce.mhr_full'
 _INHERITED = '_MHR_PHI_LAUNCH_ENV'
 _OFFLINE_ONLY = '_MHR_PHI_OFFLINE_ONLY'
 _ONLINE = {
     C0_MODULE: {'keywords', 'answers', 'execute'},
     SECONDARY_MODULE: {'ce-drift'},
+    FULL_MODULE: {'answers', 'judge'},
     'reproduce.mhr_st.run': {'preflight', 'answers', 'execute'},
     'reproduce.mhr_f.run': {'answers', 'execute', 'finish'},
     'reproduce.mhr_ce.run': {'answers', 'execute', 'finish'},
@@ -29,7 +31,7 @@ _ALWAYS_ONLINE = {
 
 
 def _profiled(module):
-    return isinstance(module, str) and (profile.is_ladder(module) or module in (C0_MODULE, SECONDARY_MODULE))
+    return isinstance(module, str) and (profile.is_ladder(module) or module in (C0_MODULE, SECONDARY_MODULE, FULL_MODULE))
 
 
 def rewrite_command(command):
@@ -104,10 +106,16 @@ def main():
         with profile._launcher_dotenv(dotenv_path) as path:
             load_dotenv(path, override=False)
     url = os.environ.get('PHI_SLM_URL', '').strip()
-    if online and not url:
+    judge_only = ((module == FULL_MODULE and 'judge' in args)
+                  or module == 'reproduce.mhr_set.judge_entry')
+    needs_serving = online and not judge_only
+    if needs_serving and not url:
         raise SystemExit('Set PHI_SLM_URL to the Phi LongRoPE serving endpoint')
     if url:
         os.environ['MINIRAG_SLM_URL'] = url
+    if needs_serving and not inherited:
+        from reproduce import modal_account
+        modal_account.check({'PHI_SLM_URL': url})
     if 'PYTHONUTF8' not in os.environ:
         os.environ['PYTHONUTF8'] = '1'
     os.environ['PYTHONDONTWRITEBYTECODE'] = '1'

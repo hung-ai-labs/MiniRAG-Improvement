@@ -30,7 +30,7 @@ QWEN_PATHS = {
     'review/mhr_set_20261117': 'SET',
     'MultiHop-RAG-qwen-full609': 'INDEX',
 }
-QWEN_ROOTS = tuple(ROOT / path for path in QWEN_PATHS)
+QWEN_ROOTS = tuple(ROOT / path for path in QWEN_PATHS) + (ROOT / 'review/mhr_full_20261119',)
 SHARED_SOURCE = QWEN_ROOTS[0] / 'source'
 SHARED_INPUTS = QWEN_ROOTS[0] / 'inputs'
 EMBEDDING_RECEIPT = QWEN_ROOTS[0] / 'embedding_cache.json'
@@ -112,6 +112,27 @@ def no_dotenv(*args, **kwargs):
     return False
 
 
+# PROTOCOL.md, Clarification 2026-11-18 23:00: for Phi, "the pool" of +F, +CE and +set is the pool the registered
+# rule selects on Phi dev400, frozen once in +F. The Qwen CE/SET modules spell that pool as the literal 'native@all'
+# (what the rule chose on Qwen dev); under the Phi profile each such literal reads the frozen Phi +F pool instead.
+F_POOL_MODULES = frozenset({'mhr_ce.offline', 'mhr_ce.run', 'mhr_ce.verify_offline',
+                            'mhr_set.study', 'mhr_set.run', 'mhr_set.verify_offline'})
+
+
+MAJORITY_LABELS = ('accurate', 'error', 'neither', 'no_majority')
+UNPARSED_REPORT_MODULES = frozenset({'mhr_st.report', 'mhr_ce.run'})
+
+
+def f_pool():
+    import json
+
+    chosen = json.loads((F / 'dev_offline/coverage.json').read_text(encoding='utf-8'))['chosen_pool']
+    frozen = json.loads((F / 'model_F.json').read_text(encoding='utf-8'))['pool']
+    if chosen != frozen:
+        raise RuntimeError(f'Phi +F pool differs between coverage ({chosen}) and the frozen model ({frozen})')
+    return frozen
+
+
 # These are the function-local exceptions found in the AST scan. Ordinary
 # imported aliases and derived constants evaluate normally after the rewrite.
 _FUNCTIONS = {
@@ -154,6 +175,15 @@ class _PhiSource(ast.NodeTransformer):
                 "write(OUT / 'status.json', {'state': 'contexts_and_answers_done'})").body
         return self.generic_visit(node)
 
+    def visit_Compare(self, node):
+        # DEVIATIONS.md 2026-11-21: per-question majority labels may also be `unparsed` (not accurate, not ERR,
+        # not Neither). Only the validity checks of the ST and CE reports list the allowed majorities.
+        if (self.module in UNPARSED_REPORT_MODULES and len(node.ops) == 1 and isinstance(node.ops[0], ast.NotIn)
+                and isinstance(node.comparators[0], ast.Tuple)
+                and [getattr(e, 'value', None) for e in node.comparators[0].elts] == list(MAJORITY_LABELS)):
+            node.comparators[0].elts.append(ast.copy_location(ast.Constant('unparsed'), node.comparators[0]))
+        return self.generic_visit(node)
+
     def visit_BinOp(self, node):
         if not isinstance(node.op, ast.Div):
             return self.generic_visit(node)
@@ -177,6 +207,8 @@ class _PhiSource(ast.NodeTransformer):
     def visit_Constant(self, node):
         if not isinstance(node.value, str):
             return node
+        if self.module in F_POOL_MODULES and node.value == 'native@all':
+            return ast.copy_location(ast.parse('_phi.f_pool()', mode='eval').body, node)
         # The scores module constructs its review path from two segments.
         if self.module == 'mhr_ce.scores' and node.value == 'mhr_ce_20261116':
             node.value = 'mhr_phi_20261118/ce'
@@ -240,11 +272,20 @@ class _KeywordLoader(SourceFileLoader):
         kwguard.install(module)
 
 
+class _JudgeLoader(SourceFileLoader):
+    def exec_module(self, module):
+        from . import jsonl, unparsed
+
+        super().exec_module(module)
+        jsonl.install(module)     # DEVIATIONS.md 2026-11-19: split JSONL on "\n" only
+        unparsed.install(module)  # DEVIATIONS.md 2026-11-21: `unparsed` rule in every Phi row
+
+
 class _PhiFinder:
     _frozen = {
         'minirag.operate': (SHARED_SOURCE / 'minirag/operate.py', _KeywordLoader),
         'phased_qa': (SHARED_SOURCE / 'reproduce/research/phased_qa.py', _PhiLoader),
-        'judge_run': (SHARED_SOURCE / 'reproduce/research/judge_run.py', _JsonlLoader),
+        'judge_run': (SHARED_SOURCE / 'reproduce/research/judge_run.py', _JudgeLoader),
     }
 
     def find_spec(self, fullname, path=None, target=None):

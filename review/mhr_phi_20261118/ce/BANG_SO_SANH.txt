@@ -1,0 +1,31 @@
+MultiHopRAG: C0 vs +ST vs +F vs +CE
+Phi-3.5-mini-instruct (LongRoPE fix) | Judge: gemini-3.5-flash-lite
+2,156 questions; 3 generation seeds; 3 judge passes per answer.
+ACC/ERR/Neither use majority labels; +/- is sample SD between generation seeds.
+
+| Configuration | ACC mean +/- SD | ERR | Neither | No majority | Evidence recall (micro) | Full evidence |
+|---|---:|---:|---:|---:|---:|---:|
+| C0 | 57.56 +/- 2.15 | 20.90 | 21.43 | 0.09 | 0.179 | 4.1% |
+| C0+ST | 59.11 +/- 1.64 | 21.07 | 19.73 | 0.09 | 0.216 | 5.5% |
+| C0+ST+F | 62.76 +/- 0.53 | 21.89 | 15.20 | 0.14 | 0.311 | 8.7% |
+| C0+ST+F+CE | 62.86 +/- 0.11 | 22.68 | 14.24 | 0.22 | 0.328 | 9.6% |
+
+CE vs F (primary)
+| Seed | Delta ACC (pp) | Wrong -> correct | Correct -> wrong | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 101 | -0.51 | 167 | 178 | 0.590378 |
+| 202 | +0.74 | 177 | 161 | 0.414601 |
+| 303 | +0.09 | 183 | 181 | 0.958208 |
+
+CE vs C0
+| Seed | Delta ACC (pp) | Wrong -> correct | Correct -> wrong | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 101 | +2.83 | 293 | 232 | 0.00876568 |
+| 202 | +7.14 | 350 | 196 | 4.37235e-11 |
+| 303 | +5.94 | 343 | 215 | 6.69482e-08 |
+
+CE over F: improvement is not confirmed under the registered three-seed rule.
+
+By-type CE vs F is exploratory, without multiplicity correction; see RESULTS.json.
+Subgroups, ERR/Neither, verdict origins and judge variation: RESULTS.json.
+Frozen index checksums verified unchanged.

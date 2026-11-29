@@ -1,0 +1,13 @@
+{
+  "query_id": "mhr-0000",
+  "pairs": 32,
+  "max_abs_gpu_cpu_gap": 1.3828277587890625e-05,
+  "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "gpu": "A10G",
+  "pools_sha256": {
+    "review\\mhr_phi_20261118\\f\\test\\s101\\pools.jsonl": "9c0a7513cb9f766e8ea1e9d438d585abf6ea889200fa97c952497d4c7b973a55",
+    "review\\mhr_phi_20261118\\f\\test\\s202\\pools.jsonl": "925718c51efe826afd01d4acffb9eb2279dc3b0213094aa4acecd9636ec9f9bf",
+    "review\\mhr_phi_20261118\\f\\test\\s303\\pools.jsonl": "83a0694fb6ecd8bebd192538975a05a16c043f71e514bc90bc51ca785034956b"
+  }
+}

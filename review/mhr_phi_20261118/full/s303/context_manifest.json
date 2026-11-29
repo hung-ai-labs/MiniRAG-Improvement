@@ -1,0 +1,41 @@
+{
+  "generation_seed": 303,
+  "n": 2556,
+  "existing_test": 2156,
+  "new_dev": 400,
+  "dev_st_replays": 400,
+  "set_nested_params": {
+    "0": [
+      0.25,
+      0.05
+    ],
+    "1": [
+      0.25,
+      0.1
+    ],
+    "2": [
+      0.25,
+      0.1
+    ],
+    "3": [
+      0.25,
+      0.1
+    ],
+    "4": [
+      0.25,
+      0.1
+    ]
+  },
+  "contexts_sha256": "010fc460510b74c3360806eb400cedc3d5c07db3834f29ead9c8142e58c6d79d",
+  "test_verdicts_sha256": {
+    "C0": "c40d71d66b5edfb7a17dab05ce22340224919e97dbd5715bb3a531b97b8fd5e2",
+    "ST": "dbfea1c48a7396a69a23242d9563bf2e16fffcbbf161c124d13a5852433b8e13",
+    "F": "313efa1b0075f07fcb0abb205c036831ac61ec3a14f8f8fb09de2e5cf543bfed",
+    "CE": "f934f0ca689aff5ba8b765309df134338d8b5492b0232c2e7488be7f80989237",
+    "SET": "a10244a745fa5ed41d3e2e749e19e6a6ba04205726eace30ddc7f7f843a7131d"
+  },
+  "model": "microsoft/Phi-3.5-mini-instruct",
+  "pool": "native@120",
+  "dev_context_seed": 101,
+  "dev_context_manifest_sha256": "1b591b90aa46f3ff32aaa7577f692549d90c416a7b3d29e1c4b122a707f1ed31"
+}

@@ -1,9 +1,6 @@
 {
-  "state": "failed",
-  "at": "2026-11-19T07:56:58.131052+00:00",
-  "phase": "answers",
-  "split": "test",
-  "seed": 202,
+  "state": "completed",
+  "at": "2026-11-20T16:35:48.900680+00:00",
   "completed_cohorts": [
     {
       "split": "dev",
@@ -12,7 +9,14 @@
     {
       "split": "test",
       "seed": 101
+    },
+    {
+      "split": "test",
+      "seed": 202
+    },
+    {
+      "split": "test",
+      "seed": 303
     }
-  ],
-  "error_type": "CalledProcessError"
+  ]
 }

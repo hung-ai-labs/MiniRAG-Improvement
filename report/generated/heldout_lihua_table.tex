@@ -1,0 +1,14 @@
+\renewcommand{\arraystretch}{1.24}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Cấu hình} & \multicolumn{2}{c}{\textbf{Phi-3.5-mini-instruct}} & \multicolumn{2}{c}{\textbf{Qwen2.5-3B-Instruct}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & \accup\ (\%) & \errdn\ (\%) & \accup\ (\%) & \errdn\ (\%)\\
+\midrule
+C0 & 42,30\,$\pm$\,0,80 & 29,22\,$\pm$\,0,61 & 47,20\,$\pm$\,0,96 & 27,05\,$\pm$\,0,33\\
++ST & 46,03\,$\pm$\,0,62 & 28,02\,$\pm$\,0,31 & 52,92\,$\pm$\,0,95 & 25,72\,$\pm$\,0,35\\
++F & 53,72\,$\pm$\,0,61 & 26,39\,$\pm$\,1,35 & 56,02\,$\pm$\,0,78 & \textbf{25,13}\,$\pm$\,1,13\\
++CE & 55,33\,$\pm$\,1,59 & \textbf{26,23}\,$\pm$\,1,46 & \textbf{59,05}\,$\pm$\,1,00 & 26,39\,$\pm$\,0,92\\
++SET & \textbf{55,43}\,$\pm$\,1,35 & 26,41\,$\pm$\,0,64 & 58,93\,$\pm$\,0,20 & 26,16\,$\pm$\,1,17\\
+\bottomrule
+\end{tabular*}

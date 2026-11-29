@@ -1,0 +1,226 @@
+{
+  "beta": 0.5,
+  "tau": 0.1,
+  "grid": [
+    {
+      "beta": 0.0,
+      "tau": 0.0,
+      "labelled": 353,
+      "full_evidence": 39,
+      "tokens_mean": 3958.830028328612
+    },
+    {
+      "beta": 0.0,
+      "tau": 0.05,
+      "labelled": 353,
+      "full_evidence": 36,
+      "tokens_mean": 3200.1813031161473
+    },
+    {
+      "beta": 0.0,
+      "tau": 0.1,
+      "labelled": 353,
+      "full_evidence": 24,
+      "tokens_mean": 2334.9971671388103
+    },
+    {
+      "beta": 0.0,
+      "tau": 0.2,
+      "labelled": 353,
+      "full_evidence": 14,
+      "tokens_mean": 1282.0991501416431
+    },
+    {
+      "beta": 0.0,
+      "tau": 0.5,
+      "labelled": 353,
+      "full_evidence": 2,
+      "tokens_mean": 229.18980169971672
+    },
+    {
+      "beta": 0.0,
+      "tau": 1.0,
+      "labelled": 353,
+      "full_evidence": 0,
+      "tokens_mean": 21.441926345609065
+    },
+    {
+      "beta": 0.25,
+      "tau": 0.0,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3959.3456090651557
+    },
+    {
+      "beta": 0.25,
+      "tau": 0.05,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3527.5949008498583
+    },
+    {
+      "beta": 0.25,
+      "tau": 0.1,
+      "labelled": 353,
+      "full_evidence": 37,
+      "tokens_mean": 2883.0028328611897
+    },
+    {
+      "beta": 0.25,
+      "tau": 0.2,
+      "labelled": 353,
+      "full_evidence": 27,
+      "tokens_mean": 1994.3824362606233
+    },
+    {
+      "beta": 0.25,
+      "tau": 0.5,
+      "labelled": 353,
+      "full_evidence": 12,
+      "tokens_mean": 765.8895184135978
+    },
+    {
+      "beta": 0.25,
+      "tau": 1.0,
+      "labelled": 353,
+      "full_evidence": 4,
+      "tokens_mean": 279.22946175637395
+    },
+    {
+      "beta": 0.5,
+      "tau": 0.0,
+      "labelled": 353,
+      "full_evidence": 44,
+      "tokens_mean": 3959.359773371105
+    },
+    {
+      "beta": 0.5,
+      "tau": 0.05,
+      "labelled": 353,
+      "full_evidence": 44,
+      "tokens_mean": 3663.1926345609063
+    },
+    {
+      "beta": 0.5,
+      "tau": 0.1,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3204.3937677053823
+    },
+    {
+      "beta": 0.5,
+      "tau": 0.2,
+      "labelled": 353,
+      "full_evidence": 30,
+      "tokens_mean": 2389.1529745042494
+    },
+    {
+      "beta": 0.5,
+      "tau": 0.5,
+      "labelled": 353,
+      "full_evidence": 19,
+      "tokens_mean": 1159.9688385269121
+    },
+    {
+      "beta": 0.5,
+      "tau": 1.0,
+      "labelled": 353,
+      "full_evidence": 10,
+      "tokens_mean": 478.35127478753543
+    },
+    {
+      "beta": 1.0,
+      "tau": 0.0,
+      "labelled": 353,
+      "full_evidence": 44,
+      "tokens_mean": 3959.1813031161473
+    },
+    {
+      "beta": 1.0,
+      "tau": 0.05,
+      "labelled": 353,
+      "full_evidence": 44,
+      "tokens_mean": 3808.668555240793
+    },
+    {
+      "beta": 1.0,
+      "tau": 0.1,
+      "labelled": 353,
+      "full_evidence": 44,
+      "tokens_mean": 3512.1643059490084
+    },
+    {
+      "beta": 1.0,
+      "tau": 0.2,
+      "labelled": 353,
+      "full_evidence": 39,
+      "tokens_mean": 2909.57223796034
+    },
+    {
+      "beta": 1.0,
+      "tau": 0.5,
+      "labelled": 353,
+      "full_evidence": 25,
+      "tokens_mean": 1744.6317280453259
+    },
+    {
+      "beta": 1.0,
+      "tau": 1.0,
+      "labelled": 353,
+      "full_evidence": 17,
+      "tokens_mean": 891.1983002832861
+    },
+    {
+      "beta": 2.0,
+      "tau": 0.0,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3960.9093484419263
+    },
+    {
+      "beta": 2.0,
+      "tau": 0.05,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3906.3626062322946
+    },
+    {
+      "beta": 2.0,
+      "tau": 0.1,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3743.4957507082154
+    },
+    {
+      "beta": 2.0,
+      "tau": 0.2,
+      "labelled": 353,
+      "full_evidence": 43,
+      "tokens_mean": 3394.43059490085
+    },
+    {
+      "beta": 2.0,
+      "tau": 0.5,
+      "labelled": 353,
+      "full_evidence": 32,
+      "tokens_mean": 2381.8470254957506
+    },
+    {
+      "beta": 2.0,
+      "tau": 1.0,
+      "labelled": 353,
+      "full_evidence": 21,
+      "tokens_mean": 1506.8668555240793
+    }
+  ],
+  "scores_CEF_sha256": "a7ecb6d727e5a16b6a34b4ec7ffff403cb2fba91731e45863fdb1ce4841051c7",
+  "model_CE_sha256": "4ad443064b5551064e5b7f087ffc0337ceed24ae01ac87c6c8e3bbcd3e402162",
+  "pools_sha256": "4920750b64661ab0e37b4a89f8f0894ec0963d30ca771ab7a0d7dc5aa86cd420",
+  "offline_eval_sha256": "8c5a3835334bf4e864124a6397c0feba24e7c73b0792ab5bd6b811d52c961a51",
+  "frozen_at": "2026-11-21T07:32:18.386190+00:00",
+  "pool": "native@120",
+  "budget": 4000,
+  "labelled": 353,
+  "trained_on": "All labelled dev400 seed-101 questions, cross-fitted CE+F probabilities only",
+  "rule": "Within ceil(1% of labelled n) of best full count; mean tokens, -full, (beta,tau)"
+}

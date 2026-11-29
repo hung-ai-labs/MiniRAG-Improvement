@@ -1,0 +1,14 @@
+{
+  "judge_model": "gemini-3.5-flash-lite",
+  "composed_at": "2026-11-22T08:53:48.215000+00:00",
+  "rule": "an ST answer whose text is identical to the C0 answer of the same query and\n    generation seed shares C0's three verdicts: the judge would receive exactly\n    the same input (question, gold answer, answer). This is the LiHua Table 1\n    rule (one judgment per (id, prediction_sha256, pass)). Only answers that\n    differ are judged, in ST_s<seed>/judge_delta/. ST_s<seed>/judge_gemini35/ is\n    then composed from the two journals and records the origin of each verdict.",
+  "verdict_origin": {
+    "C0_identical_answer": 1812,
+    "judged_ST": 344
+  },
+  "questions_sha256": "e37a4599e8485b5b76f6b60157648b60564f51ee7eceaeb6798f7dbd523d069d",
+  "st_answers_sha256": "5f8b2a8d390abdec944f91cd893dd2c8f4f3ba9f7bb9690cacb0b52a4bbd3904",
+  "c0_answers_sha256": "7973e03d6d2866b13468c224ad191d6e97b057dae4fd84a31490efbead4a6b14",
+  "c0_journal_sha256": "d690ae9c0360078db0e5386fed461777828e46acf2d65eeca3e47a16d55a251c",
+  "delta_journal_sha256": "dfbd002d70c76efa692090333270c4da43d6b62a7b8fdaafc177ee71fea502b3"
+}

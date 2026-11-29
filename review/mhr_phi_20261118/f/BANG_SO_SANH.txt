@@ -1,0 +1,29 @@
+MultiHopRAG: C0 vs +ST vs +F
+Phi-3.5-mini-instruct (LongRoPE fix) | Judge: gemini-3.5-flash-lite
+2,156 questions; 3 generation seeds; 3 judge passes per answer.
+ACC/ERR/Neither use majority labels; +/- is SD between generation seeds.
+
+| Configuration | ACC mean +/- SD | ERR | Neither | No majority | Evidence recall (micro) | Full evidence |
+|---|---:|---:|---:|---:|---:|---:|
+| C0 | 57.56 +/- 2.15 | 20.90 | 21.43 | 0.09 | 0.179 | 4.1% |
+| C0 + ST | 59.11 +/- 1.64 | 21.07 | 19.73 | 0.09 | 0.216 | 5.5% |
+| C0 + ST + F | 62.76 +/- 0.53 | 21.89 | 15.20 | 0.14 | 0.311 | 8.7% |
+
+F vs ST:
+| Seed | Delta ACC (pp) | Wrong -> correct | Correct -> wrong | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 101 | +2.37 | 277 | 226 | 0.0256904 |
+| 202 | +4.45 | 284 | 188 | 1.14963e-05 |
+| 303 | +4.13 | 300 | 211 | 9.54113e-05 |
+
+F vs C0:
+| Seed | Delta ACC (pp) | Wrong -> correct | Correct -> wrong | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 101 | +3.34 | 293 | 221 | 0.00171165 |
+| 202 | +6.40 | 314 | 176 | 4.68083e-10 |
+| 303 | +5.84 | 329 | 203 | 5.20928e-08 |
+
+F over ST: positive and significant in all three seeds.
+
+Subgroups, verdict origins and judge variation: RESULTS.json.
+Frozen index checksums verified unchanged.

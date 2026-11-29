@@ -1,0 +1,20 @@
+MultiHopRAG: C0 vs +ST
+Phi-3.5-mini-instruct (LongRoPE fix) | Judge: gemini-3.5-flash-lite
+2,156 questions; 3 generation seeds; 3 judge passes per answer.
+ACC/ERR/Neither below use majority labels; +/- is SD between generation seeds.
+
+| Configuration | ACC mean +/- SD | ERR | Neither | No majority |
+|---|---:|---:|---:|---:|
+| C0 | 57.56 +/- 2.15 | 20.90 | 21.43 | 0.09 |
+| ST | 59.11 +/- 1.64 | 21.07 | 19.73 | 0.09 |
+
+| Seed | Delta ACC (pp) | Wrong -> correct | Correct -> wrong | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 101 | +0.97 | 61 | 40 | 0.0460441 |
+| 202 | +1.95 | 72 | 30 | 3.88501e-05 |
+| 303 | +1.72 | 71 | 34 | 0.0003907 |
+
+Positive and significant in all three seeds.
+
+Judge variation per seed and subgroup results: RESULTS.json.
+Frozen index checksums verified unchanged.

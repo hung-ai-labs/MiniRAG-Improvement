@@ -1,0 +1,43 @@
+{
+  "syntax_checked": [
+    "__init__.py",
+    "deferred.py",
+    "judge_entry.py",
+    "offline.py",
+    "online.py",
+    "reporting.py",
+    "run.py",
+    "select.py",
+    "study.py",
+    "test_select.py",
+    "verify_offline.py"
+  ],
+  "selector_body_AST_equal_reference": true,
+  "inline_reference_body_AST_equal_reference": true,
+  "seeds": {
+    "101": {
+      "questions": 2156,
+      "sources_csv_checked": 2156,
+      "same_as_ce": 48,
+      "sha256": "dc638064e7db52941174532547dc96f29a02965aa3acde92988590769456c8e1",
+      "passed": true
+    },
+    "202": {
+      "questions": 2156,
+      "sources_csv_checked": 2155,
+      "same_as_ce": 40,
+      "sha256": "d871fce46119f7cab73cd2ee96a46f8b14dd3843b6cd5c9efaa4c20ba624dbd6",
+      "passed": true
+    },
+    "303": {
+      "questions": 2156,
+      "sources_csv_checked": 2155,
+      "same_as_ce": 50,
+      "sha256": "4619eb54406453de790931c86406ab95a8ed64e77002fd71b9ec21dfaee2502a",
+      "passed": true
+    }
+  },
+  "index_manifest_verified": true,
+  "api_calls": 0,
+  "passed": true
+}

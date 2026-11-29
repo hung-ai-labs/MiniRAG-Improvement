@@ -1,16 +1,16 @@
 \input{generated/mhr_full_status}
 \begin{abstract}
-Khi nhiều đoạn văn cùng đề cập đến một sự kiện, đoạn phù hợp nhất với câu hỏi chưa chắc là đoạn đáng thêm nhất vào ngữ cảnh. Giá trị của đoạn tiếp theo còn phụ thuộc vào những dữ kiện mà mô hình đã được cung cấp. Chúng tôi khảo sát hai quyết định này trong MiniRAG: xếp hạng các đoạn theo mức độ liên quan và chọn các đoạn bổ sung cho nhau trong giới hạn ngữ cảnh của mô hình ngôn ngữ nhỏ. Chúng tôi đánh giá Qwen2.5-3B-Instruct trên hai nguồn có đặc điểm khác nhau: hội thoại cá nhân trong LiHua-World và tin tức trong MultiHop-RAG. Trên LiHua-World, độ chính xác trung bình cao nhất khi từng đoạn được chấm cùng câu hỏi bằng cross-encoder. Trên MultiHop-RAG, mức tăng độ chính xác lớn nhất xuất hiện khi mở rộng tập ứng viên và xếp hạng lại các đoạn. Bước chọn đoạn theo lượng thông tin dự kiến bổ sung trên mỗi token giúp rút ngắn ngữ cảnh trên MultiHop-RAG, trong khi mức thay đổi độ chính xác so với cross-encoder nhỏ trên cả hai bộ dữ liệu. Kết quả cho thấy bước xếp hạng đem lại phần lớn mức tăng độ chính xác quan sát được, còn lợi ích rõ nhất của bước chọn tập là giảm lượng văn bản mô hình phải đọc trên MultiHop-RAG.
+Khi ngữ cảnh bị giới hạn, việc tìm được một đoạn có liên quan chưa bảo đảm mô hình sẽ đọc đủ bằng chứng để trả lời. Chúng tôi khảo sát hai quyết định trong MiniRAG: xếp hạng từng đoạn theo khả năng chứa bằng chứng và chọn tập đoạn theo lợi ích bổ sung trên mỗi token. Năm cấu hình cộng dồn dùng cùng chỉ mục trong từng bộ dữ liệu, ngân sách 4.000 token nguồn và được đánh giá qua ba lượt sinh trên hai mô hình ngôn ngữ nhỏ là Qwen2.5-3B-Instruct và Phi-3.5-mini-instruct. Trên toàn bộ 635 câu của LiHua-World (gộp 200 câu phát triển đánh giá ngoài fold và 435 câu ngoài tập phát triển), độ chính xác trung bình tăng từ 46,84\% lên 59,58\% ở Qwen2.5-3B và từ 42,78\% lên 55,73\% ở Phi-3.5-mini (+CE; 54,94\% ở +SET). Trên toàn bộ 2.556 câu của MultiHop-RAG (gộp 400 câu phát triển đánh giá ngoài fold và 2.156 câu ngoài tập phát triển), cả hai mô hình đều tăng đơn điệu qua năm bước và đạt đồng thời độ chính xác cao nhất lẫn tỷ lệ lỗi thấp nhất ở cấu hình +SET: từ 57,41\% lên 64,79\% (ERR 27,09\%) với Qwen2.5-3B và từ 57,60\% lên 65,41\% (ERR 20,20\%) với Phi-3.5-mini. Kết quả trên tập ngoài phát triển cho xu hướng nhất quán, đồng thời cho thấy bước mở rộng và xếp hạng ứng viên đem lại mức tăng lớn trên cả hai mô hình, còn lợi ích độ chính xác của bước chọn tập phụ thuộc vào mô hình sinh và tập dữ liệu.
 \end{abstract}
 
-\section{Introduction}
+\section{Giới thiệu}
 MiniRAG được thiết kế để mô hình ngôn ngữ nhỏ có thể khai thác một kho tài liệu bên ngoài khi trả lời câu hỏi~\cite{fan2025minirag}. Fan và cộng sự biểu diễn các thực thể và các đoạn văn trong cùng một đồ thị. Khi nhận câu hỏi, hệ thống kết hợp độ tương đồng ngữ nghĩa với các đường đi trên đồ thị để tìm về văn bản nguồn. Nhờ các liên kết này, một thực thể được nhắc đến trong câu hỏi có thể dẫn mô hình tới đoạn chứa dữ kiện về một thực thể liên quan.
 
 Một hạn chế của MiniRAG xuất hiện ở bước chuyển từ danh sách truy xuất sang ngữ cảnh: một đoạn chứa dữ kiện cần thiết có thể đã được tìm thấy nhưng xếp quá thấp để lọt vào phần nguồn mà mô hình nhỏ được đọc. Chẳng hạn, khi câu hỏi yêu cầu so sánh hai sự kiện, nhiều đoạn về sự kiện thứ nhất đều có lý do để đứng hạng cao. Nếu chúng chiếm hết ngân sách ngữ cảnh, mô hình chỉ có căn cứ cho một vế của phép so sánh. Khi ấy, đưa đoạn về sự kiện thứ hai lên trước có giá trị hơn việc bổ sung một mô tả nữa về sự kiện thứ nhất.
 
 Nghiên cứu này giữ lại chỉ mục đồ thị của MiniRAG và tập trung vào hai quyết định ở bước chọn nguồn. Trước hết, đoạn nào nên được ưu tiên? Chúng tôi kết hợp tín hiệu từ quá trình truy xuất với thông tin thời gian và mức độ phù hợp giữa câu hỏi và nội dung đoạn. Tiếp theo, khi đã chọn một số đoạn, đoạn nào còn đáng thêm? Chúng tôi xét phần thông tin mà mỗi đoạn có thể bổ sung cùng với số token cần để đưa đoạn đó vào ngữ cảnh. Qua hai quyết định này, chúng tôi khảo sát cách lựa chọn bằng chứng ảnh hưởng đến lượng văn bản mô hình nhỏ phải đọc và chất lượng câu trả lời của nó.
 
-\section{Related Work}
+\section{Nghiên cứu liên quan}
 
 \subsection{Từ truy xuất ứng viên đến xếp hạng bằng chứng}
 Trong kiến trúc RAG của Lewis và cộng sự, bộ truy xuất tìm các đoạn từ kho tài liệu để mô hình sinh khai thác khi trả lời~\cite{lewis2020rag}. MiniRAG bổ sung một con đường tìm bằng chứng qua các liên kết giữa thực thể và đoạn văn, phù hợp với mục tiêu sử dụng mô hình ngôn ngữ nhỏ~\cite{fan2025minirag}. Với cả hai cách tiếp cận, một đoạn chỉ có thể ảnh hưởng đến câu trả lời qua phần nguồn nếu nó vừa được tìm thấy vừa được chọn vào đầu vào của mô hình. Phân biệt hai điều kiện này đặc biệt quan trọng khi nhiều đoạn ứng viên cùng đề cập đến một người hoặc sự kiện.
@@ -20,74 +20,144 @@ Nogueira và Cho đưa BERT vào giai đoạn xếp hạng lại: mô hình đ�
 \subsection{Chọn các đoạn bổ trợ nhau trong ngân sách nguồn}
 Xếp hạng riêng từng đoạn để ngỏ một tình huống: hai đoạn cùng đạt điểm cao vì cùng nhắc lại một dữ kiện. Trong tóm tắt trích xuất, Lin và Bilmes mô hình hóa độ phủ và tính đa dạng bằng các hàm dưới môđun: lợi ích của một câu có thể giảm khi bản tóm tắt đã chứa những câu có nội dung tương tự~\cite{lin2011submodular}. Với hỏi đáp, nội dung cần bao phủ phụ thuộc vào câu hỏi. Bộ chọn của chúng tôi ước lượng phần bổ sung từ tài liệu nguồn, từ khóa và mốc thời gian. Hai đoạn trong cùng tài liệu vẫn có thể chứa hai dữ kiện khác nhau, vì vậy tác động của quy tắc này cần được kiểm tra bằng nhãn bằng chứng.
 
-RECOMP học cách rút gọn tài liệu truy xuất bằng cách chọn câu hoặc sinh bản tóm tắt trước khi đưa văn bản vào mô hình ngôn ngữ~\cite{xu2024recomp}. Gần với bài toán chọn nguồn hơn, BEAR phân bổ ngân sách bằng chứng trên một cấu trúc tài liệu phân cấp cho các tác vụ cần suy luận qua nhiều tài liệu~\cite{sun2026bear}. Hai công trình đặt ra những lựa chọn khác nhau về đơn vị xử lý: một hệ thống có thể viết lại văn bản, trích câu hoặc chọn phần nào của kho tài liệu để đọc tiếp. Trong thiết lập của chúng tôi, đơn vị lựa chọn là nguyên đoạn do MiniRAG truy xuất. Quyết định cần học là đoạn nào đáng đưa vào phần nguồn của Qwen2.5-3B và khi nào có thể dừng. Vì vậy, chúng tôi theo dõi cả bằng chứng còn lại sau bước chọn, số token nguồn và câu trả lời cuối trên LiHua-World và MultiHop-RAG.
+RECOMP học cách rút gọn tài liệu truy xuất bằng cách chọn câu hoặc sinh bản tóm tắt trước khi đưa văn bản vào mô hình ngôn ngữ~\cite{xu2024recomp}. Gần với bài toán chọn nguồn hơn, BEAR phân bổ ngân sách bằng chứng trên một cấu trúc tài liệu phân cấp cho các tác vụ cần suy luận qua nhiều tài liệu~\cite{sun2026bear}. Hai công trình đặt ra những lựa chọn khác nhau về đơn vị xử lý: một hệ thống có thể viết lại văn bản, trích câu hoặc chọn phần nào của kho tài liệu để đọc tiếp. Trong thiết lập của chúng tôi, đơn vị lựa chọn là nguyên đoạn do MiniRAG truy xuất. Quyết định cần học là đoạn nào đáng đưa vào phần nguồn của mô hình ngôn ngữ nhỏ và khi nào có thể dừng. Vì vậy, chúng tôi theo dõi cả bằng chứng còn lại sau bước chọn, số token nguồn và câu trả lời cuối trên LiHua-World và MultiHop-RAG.
+
+\section{Kiến trúc MiniRAG gốc}
+MiniRAG xây dựng chỉ mục từ kho tài liệu trước khi tiếp nhận câu hỏi~\cite{fan2025minirag}. Hệ thống chia tài liệu thành các đoạn văn, trích xuất thực thể và quan hệ, rồi biểu diễn cả thực thể lẫn đoạn văn bằng các nút trong đồ thị. Cạnh giữa hai thực thể ghi nhận quan hệ được trích xuất. Liên kết từ thực thể về đoạn văn cho phép tìm lại dữ kiện trong văn bản nguồn.
+
+Khi có câu hỏi, mô hình ngôn ngữ nhỏ nhận diện thực thể được nhắc đến và dự đoán kiểu thực thể có thể là đáp án. Chẳng hạn, với câu hỏi \emph{Ai tổ chức hội thảo X?}, MiniRAG khớp tên hội thảo với một nút trên đồ thị bằng độ tương đồng vectơ. Từ nút này, hệ thống ưu tiên các đường đi phù hợp với kiểu đáp án và lần về đoạn nguồn. Một đường đi nối hội thảo với người tổ chức có thể dẫn tới thông báo ghi rõ vai trò của người đó. Hệ thống kết hợp các đoạn tìm được qua đồ thị với các đoạn gần câu hỏi trong không gian vectơ để tạo ngữ cảnh cho mô hình sinh.
+
+Hình~\ref{fig:context-choice} đánh dấu bước chọn đoạn mà chúng tôi khảo sát. Khi nhiều đoạn cùng nhắc đến hội thảo X, thứ tự ưu tiên và ngân sách nguồn quyết định liệu mô hình có được đọc thông báo nêu tên người tổ chức hay không. Các cải tiến ở mục tiếp theo giữ nguyên chỉ mục và thay đổi cách chọn những đoạn xuất hiện trong ngữ cảnh.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/context_choice}
+\caption{Kiến trúc MiniRAG, vẽ lại theo Fan và cộng sự~\cite{fan2025minirag}. Liên kết giữa hai thực thể biểu diễn quan hệ, còn liên kết với đoạn văn cho phép truy ngược về nguồn. Khối viền đậm đánh dấu nơi thí nghiệm so sánh các cách chọn đoạn trong ngân sách 4.000 token.}
+\label{fig:context-choice}
+\end{figure}
 
 \input{sections/selection_method}
 
 \section{Thiết lập thực nghiệm}
-\subsection{Dữ liệu, cấu hình và ngân sách nguồn}
-Đơn vị đánh giá là một câu hỏi trong MultiHop-RAG. Toàn bộ 2.556 câu, gồm các nhóm suy luận, so sánh, thời gian và thiếu thông tin, được đưa vào thiết kế đánh giá của cả năm cấu hình. Dòng MiniRAG tái lập là C0. Các cột +ST, +F, +CE và +SET thể hiện các cấu hình cộng dồn theo thứ tự. Qwen2.5-3B-Instruct sinh một câu trả lời cho mỗi câu hỏi và cấu hình với cùng seed cố định và ngân sách 4.000 token cho phần nguồn.
+\subsection{Dữ liệu, mô hình sinh và ngân sách nguồn}
+Chúng tôi đánh giá theo câu hỏi trên hai kho dữ liệu: hội thoại cá nhân LiHua-World~\cite{fan2025minirag} (635 câu phân biệt, tách thành 200 câu phát triển và 435 câu ngoài tập phát triển) và tin tức MultiHop-RAG~\cite{tang2024multihop} (2.556 câu gồm các nhóm suy luận, so sánh, thời gian và thiếu thông tin, tách thành 400 câu phát triển và 2.156 câu ngoài tập phát triển). Dòng MiniRAG tái lập là C0. Các cột +ST, +F, +CE và +SET thể hiện các cấu hình cộng dồn theo thứ tự.
 
-ST thay đổi thứ tự nguồn khi tìm thấy mốc thời gian trong câu hỏi. F xếp lại toàn bộ ứng viên từ truy xuất gốc trước khi đóng gói đoạn. Cấu hình ST chỉ đóng gói từ phần đầu danh sách, nên hiệu ứng F bao gồm tác động của việc tiếp cận thêm ứng viên. CE và SET dùng cùng tập ứng viên với F. CE bổ sung logit từ cặp câu hỏi--đoạn, với giới hạn 512 đơn vị WordPiece cho bộ chấm ngữ nghĩa. Khối văn bản gửi tới mô hình sinh dùng nguyên đoạn được chọn trong giới hạn nguồn.
+Chúng tôi thử nghiệm hai mô hình ngôn ngữ nhỏ thuộc hai dòng khác nhau là Qwen2.5-3B-Instruct~\cite{qwen2025qwen25} và Phi-3.5-mini-instruct (dùng cấu hình LongRoPE cố định khi phục vụ ngữ cảnh dài). Cả hai mô hình dùng cùng ngân sách 4.000 token cho phần nguồn và sinh ba lượt độc lập cho mỗi câu hỏi và cấu hình (ba lượt sinh trên LiHua-World và ba seed 101, 202, 303 trên MultiHop-RAG).
+
+ST thay đổi thứ tự nguồn khi tìm thấy mốc thời gian trong câu hỏi. F xếp lại danh sách ứng viên mở rộng từ truy xuất gốc trước khi đóng gói đoạn. Cấu hình ST chỉ đóng gói từ phần đầu danh sách, nên hiệu ứng F bao gồm tác động của việc tiếp cận thêm ứng viên. CE và SET dùng cùng tập ứng viên với F. CE bổ sung logit từ cặp câu hỏi--đoạn, với giới hạn 512 đơn vị WordPiece cho bộ chấm ngữ nghĩa. Khối văn bản gửi tới mô hình sinh dùng nguyên đoạn được chọn trong giới hạn nguồn.
+
+Trên LiHua-World, F, CE và SET xét tối đa 45 đoạn đầu của danh sách truy xuất; tham số SET khóa từ tập phát triển là $(\beta,\tau)=(2,0)$ với Qwen2.5-3B và $(0,0)$ với Phi-3.5-mini. Trên MultiHop-RAG, theo quy tắc chọn ngưỡng ứng viên trên tập phát triển, Qwen2.5-3B xét toàn bộ danh sách ứng viên gốc với $(\beta,\tau)=(0,0{,}05)$, còn Phi-3.5-mini xét tối đa 120 ứng viên đầu với $(\beta,\tau)=(0{,}5,0{,}1)$. Ngưỡng $\tau > 0$ cho phép dừng sớm khi lợi ích dự kiến trên mỗi token thấp. Phép so CE với SET đo tác động chung của quy tắc chọn, thứ tự đoạn và điều kiện dừng.
 
 \subsection{Sử dụng toàn tập và kiểm soát việc học từ nhãn}
-Hai phần của tập câu hỏi được xử lý theo lịch sử phát triển của nghiên cứu. Với 2.156 câu ngoài giai đoạn phát triển, F và CE dùng các bộ chấm đã khớp trên 400 câu phát triển. SET dùng tham số đã khóa từ cùng giai đoạn. Các phán quyết lưu trữ cho lượt sinh cố định được dùng trực tiếp.
+Hai phần của mỗi bộ dữ liệu được xử lý thống nhất theo lịch sử phát triển của nghiên cứu. Với tập ngoài phát triển (435 câu LiHua-World và 2.156 câu MultiHop-RAG), F và CE dùng các bộ chấm đã khớp trên tập phát triển, còn SET dùng tham số $(\beta,\tau)$ đã khóa từ cùng giai đoạn. Đây là kết quả xác nhận chính cho khả năng khái quát.
 
-Với 400 câu còn lại, F và CE dùng điểm dự đoán ngoài fold. Việc chia fold nhóm các câu có tài liệu bằng chứng chung trong phần này. Khi đánh giá một fold, bộ chấm học từ các fold còn lại. SET chọn tham số bằng các dự đoán kiểm định chéo bên trong phần huấn luyện của fold ngoài. Cả dữ liệu khớp bộ chấm bên trong lẫn các câu dùng để tính tiêu chí chọn tham số đều loại fold đang đánh giá. Sau bước này, mỗi câu thuộc 400 câu phát triển có đúng một ngữ cảnh đánh giá cho mỗi cấu hình. Các kết quả được cộng với 2.156 câu còn lại theo số câu, tạo thành một bảng duy nhất cho toàn tập.
+Với phần phát triển còn lại (200 câu LiHua-World và 400 câu MultiHop-RAG), F và CE dùng điểm dự đoán ngoài fold (5-fold). Việc chia fold nhóm các câu có hội thoại hoặc tài liệu bằng chứng chung vào cùng một fold. Khi đánh giá một fold, bộ chấm học từ bốn fold còn lại. SET chọn tham số bằng các dự đoán kiểm định chéo bên trong phần huấn luyện của fold ngoài, loại hoàn toàn fold đang đánh giá. Trên MultiHop-RAG, ngữ cảnh ngoài fold của 400 câu phát triển được cố định và dùng chung cho cả ba seed sinh 101, 202 và 303. Kết quả phần phát triển đánh giá ngoài fold được gộp theo câu với tập ngoài phát triển để tạo bảng toàn tập (635 câu LiHua-World và 2.556 câu MultiHop-RAG).
 
-Tiêu chí chọn SET giữ các cấu hình nằm trong dung sai một phần trăm số câu có nhãn so với cấu hình thu hồi đủ bằng chứng cho nhiều câu nhất. Trong số đó, bộ chọn ưu tiên độ dài nguồn trung bình thấp nhất. Nhãn bằng chứng chỉ phục vụ khớp bộ chấm và chọn tham số trên phần huấn luyện của mỗi phép đánh giá. Việc thiết kế phương pháp ban đầu vẫn dựa một phần trên 400 câu phát triển và được xem là một giới hạn của điểm toàn tập.
+Tiêu chí chọn SET giữ các cấu hình nằm trong dung sai một phần trăm số câu có nhãn so với cấu hình thu hồi đủ bằng chứng cho nhiều câu nhất; trong nhóm đó, bộ chọn ưu tiên độ dài nguồn trung bình thấp nhất. Nhãn bằng chứng chỉ phục vụ khớp bộ chấm và chọn tham số trên phần huấn luyện của mỗi phép đánh giá. Việc thiết kế phương pháp ban đầu vẫn tham khảo tập phát triển và được xem là một giới hạn của điểm toàn tập.
 
 \subsection{Chấm câu trả lời}
-Gemini 3.5 Flash Lite chấm mỗi câu trả lời ba lần theo cùng rubric. Nhãn đa số quy định kết quả ở cấp câu hỏi. ACC là số câu có nhãn \emph{accurate} chia cho tổng số câu. ERR là tỷ lệ câu mang nhãn \emph{error}. Câu nhận nhãn \emph{neither} hoặc không có đa số vẫn thuộc mẫu số. Với các cấu hình có cùng ngữ cảnh cho một câu, quy trình tạo một đầu ra rồi tái sử dụng. Các văn bản trả lời giống nhau của cùng một câu dùng chung kết quả chấm. Cách trình bày ACC và ERR theo cặp dựa trên Bảng~1 của MiniRAG~\cite{fan2025minirag}.
+Trên LiHua-World, \texttt{deepseek-flash} chấm mỗi câu trả lời ba lần; ACC và ERR là tỷ lệ nhãn \emph{accurate} và \emph{error} tính trung bình qua các lượt chấm và lượt sinh, kèm độ lệch chuẩn giữa ba lượt sinh. Trên MultiHop-RAG, \texttt{gemini-3.5-flash-lite} chấm mỗi câu trả lời ba lần theo cùng rubric và lấy nhãn đa số (xuất hiện ít nhất hai lần) ở cấp câu hỏi trong từng seed, sau đó lấy trung bình và độ lệch chuẩn mẫu qua ba seed sinh. Mẫu số gồm toàn bộ câu hỏi, kể cả câu có nhãn \emph{neither}, câu không có nhãn đa số và câu có kết quả chấm không đọc được. Với các cấu hình có cùng ngữ cảnh cho một câu, quy trình tạo một đầu ra rồi tái sử dụng; các văn bản trả lời giống nhau của cùng một câu dùng chung kết quả chấm. Cách trình bày ACC và ERR theo cặp dựa trên Bảng~1 của MiniRAG~\cite{fan2025minirag}.
+
+\subsection{Độ ổn định của giám khảo}
+Theo Mục~4.2.1 của MiniRAG~\cite{fan2025minirag}, độ ổn định là tỷ lệ câu trả lời nhận cùng một nhãn ở cả ba lượt chấm của cùng một giám khảo. Bảng~\ref{tab:judge-agreement} thống kê trên tập ngoài phát triển của Qwen2.5-3B-Instruct, gộp ba lượt sinh theo từng cấu hình. Mỗi câu hỏi được tính một lần trong mỗi lượt sinh của mỗi cấu hình, kể cả khi các cấu hình dùng chung phán quyết; các câu trả lời có lượt chấm không đọc được nhãn được loại khỏi phép tính. Phép đo phản ánh độ lặp lại của từng giám khảo trên bộ dữ liệu tương ứng. Mức đồng thuận giữa hai giám khảo và mức đồng thuận với người chấm nằm ngoài phạm vi phép đo. Trong một kiểm tra riêng về độ ổn định theo thời gian, \texttt{gemini-3.5-flash-lite} giữ nguyên nhãn đa số ở 192/200 câu trả lời CE của seed 101 trên MultiHop-RAG khi chấm lại cùng đầu ra vào một ngày khác.
+
+\begin{table}[htbp]\centering\small
+\caption{Độ ổn định theo cấu hình và bộ dữ liệu (Qwen2.5-3B-Instruct trên tập ngoài phát triển, gộp ba lượt sinh). $n$ là số câu trả lời có đủ ba nhãn hợp lệ. $\kappa$ là hệ số Fleiss.}
+\label{tab:judge-agreement}
+\input{generated/judge_agreement}
+\end{table}
 
 \ifFullResults
 \section{Kết quả toàn tập}
-\begin{table}[htbp]\centering
-\caption{Kết quả trên toàn bộ MultiHop-RAG (2.556 câu). Mỗi cấu hình có một cặp ACC và ERR tính theo phần trăm.}
-\label{tab:mhr-full}
-\resizebox{\linewidth}{!}{\input{generated/mhr_full_main}}
+Vì hai bộ chuẩn sử dụng hai giám khảo và quy tắc tổng hợp phiếu khác nhau (\texttt{deepseek-flash} cho LiHua-World và \texttt{gemini-3.5-flash-lite} cho MultiHop-RAG), chúng tôi trình bày kết quả toàn tập thành hai cụm hình và bảng tách biệt cho từng bộ dữ liệu qua ba lượt sinh trên cả hai mô hình ngôn ngữ nhỏ.
+
+\subsection{LiHua-World toàn tập (635 câu, giám khảo \texttt{deepseek-flash})}
+Hình~\ref{fig:lihua-full} và Bảng~\ref{tab:lihua-full} tổng hợp kết quả trên toàn bộ 635 câu LiHua-World (200 câu phát triển ngoài fold gộp với 435 câu kiểm thử). Chuỗi cải tiến tăng ACC trung bình từ 42,78\% lên 55,73\% (+CE; 54,94\% ở +SET) với Phi-3.5-mini-instruct và từ 46,84\% lên 59,58\% (+SET) với Qwen2.5-3B-Instruct, tương ứng mức tăng tổng cộng 12,16 đến 12,95 điểm phần trăm so với MiniRAG tái lập (C0). Tỷ lệ lỗi ERR giảm từ 29,68\% xuống 24,95\% (+F) ở Phi-3.5-mini và từ 28,21\% xuống 26,04\% (+F) ở Qwen2.5-3B.
+
+\begin{figure}[htbp]
+\centering
+\input{generated/fig_lihua_full}
+\caption{Diễn biến ACC ($\uparrow$) và ERR ($\downarrow$) qua năm cấu hình cộng dồn trên toàn tập LiHua-World (635 câu, chấm bằng \texttt{deepseek-flash}). Giá trị đậm đánh dấu kết quả tốt nhất trên từng đường mô hình.}
+\label{fig:lihua-full}
+\end{figure}
+
+\begin{table}[htbp]\centering\small
+\caption{Kết quả toàn tập LiHua-World (635 câu, chấm bằng \texttt{deepseek-flash}) qua ba lượt sinh (trung bình $\pm$ độ lệch chuẩn, \%). Chữ đậm đánh dấu kết quả tốt nhất trong từng cột.}
+\label{tab:lihua-full}
+\input{generated/full_lihua_table}
 \end{table}
 
-Bảng~\ref{tab:mhr-full} tổng hợp phán quyết đã hoàn tất trên toàn bộ 2.556 câu cho cả năm cấu hình. Các phép đối chiếu từng bước dùng cùng mẫu câu hỏi và mẫu số.
+\FloatBarrier
+\subsection{MultiHop-RAG toàn tập (2.556 câu, giám khảo \texttt{gemini-3.5-flash-lite})}
+Hình~\ref{fig:mhr-full} và Bảng~\ref{tab:mhr-full} tổng hợp kết quả trên toàn bộ 2.556 câu MultiHop-RAG (400 câu phát triển ngoài fold gộp với 2.156 câu kiểm thử). Cả hai mô hình đều cải thiện ACC đơn điệu qua cả năm bước và đạt đồng thời ACC cao nhất lẫn ERR thấp nhất tại +SET: Qwen2.5-3B tăng từ 57,41\% lên 64,79\% (+7,38 điểm; ERR giảm từ 29,80\% xuống 27,09\%) và Phi-3.5-mini tăng từ 57,60\% lên 65,41\% (+7,81 điểm; ERR giảm từ 20,85\% xuống 20,20\%). Điểm khác biệt rõ giữa hai mô hình nằm ở bước +SET: với Qwen2.5-3B, mức tăng lớn nhất tập trung ở bước F (+5,56 điểm so với ST) còn +SET chỉ tăng nhẹ (+0,48 điểm so với CE); ngược lại, với Phi-3.5-mini, ngoài bước F (+3,56 điểm), bước +SET tiếp tục tăng thêm 2,45 điểm so với CE đồng thời hạ ERR từ 22,64\% xuống 20,20\%. Vì kết quả toàn tập bao gồm tập phát triển từng tham gia thiết kế phương pháp, phần tiếp theo đánh giá khả năng khái quát riêng trên các câu ngoài tập phát triển.
+
+\begin{figure}[htbp]
+\centering
+\input{generated/fig_mhr_full}
+\caption{Diễn biến ACC ($\uparrow$) và ERR ($\downarrow$) qua năm cấu hình cộng dồn trên toàn tập MultiHop-RAG (2.556 câu, chấm bằng \texttt{gemini-3.5-flash-lite}). Giá trị đậm đánh dấu kết quả tốt nhất trên từng đường mô hình.}
+\label{fig:mhr-full}
+\end{figure}
+
+\begin{table}[htbp]\centering\small
+\caption{Kết quả toàn tập MultiHop-RAG (2.556 câu, chấm bằng \texttt{gemini-3.5-flash-lite}) qua ba lượt sinh (trung bình $\pm$ độ lệch chuẩn, \%). Chữ đậm đánh dấu kết quả tốt nhất trong từng cột.}
+\label{tab:mhr-full}
+\input{generated/full_mhr_table}
+\end{table}
 \fi
 
-\section{Kết quả trên LiHua-World và MultiHop-RAG}
-Trên LiHua-World, chúng tôi dùng 200 câu phát triển và đánh giá trên 435 câu hội thoại còn lại, gồm 347 câu Single, 43 câu Multi và 45 câu Null. Mô hình sinh và ngân sách nguồn giống thí nghiệm MultiHop-RAG. Bảng~\ref{tab:both-datasets} tổng hợp ba lượt sinh cho mỗi cấu hình. Trên LiHua-World, ACC và ERR là tỷ lệ trung bình qua các lượt sinh và chấm của DeepSeek. Trên 2.156 câu ngoài tập phát triển của MultiHop-RAG, mỗi lượt sinh dùng nhãn đa số của Gemini trước khi lấy trung bình qua ba lượt. Vì hai giao thức chấm khác nhau, chúng tôi so sánh các cấu hình trong từng bộ dữ liệu.
-\begin{table}[htbp]\centering
-\caption{ACC và ERR của năm cấu hình trên hai bộ dữ liệu, tính theo phần trăm. Chữ đậm đánh dấu kết quả tốt nhất trong mỗi cột.}
-\label{tab:both-datasets}
-\input{generated/selection_results}
+\section{Kết quả trên tập ngoài phát triển}
+Trên tập ngoài phát triển, LiHua-World gồm 435 câu hội thoại (347 Single, 43 Multi, 45 Null) và MultiHop-RAG gồm 2.156 câu tin tức. Bảng~\ref{tab:lihua-heldout} và Bảng~\ref{tab:mhr-heldout} tổng hợp riêng trung bình và độ lệch chuẩn qua ba lượt sinh cho từng bộ dữ liệu theo giám khảo tương ứng. Xu hướng trên tập ngoài phát triển nhất quán chặt chẽ với kết quả toàn tập, cho thấy không có hiện tượng thổi phồng điểm do gộp tập phát triển đánh giá ngoài fold.
+
+\begin{table}[htbp]\centering\small
+\caption{Kết quả trên tập ngoài phát triển LiHua-World (435 câu, chấm bằng \texttt{deepseek-flash}), trung bình $\pm$ độ lệch chuẩn qua ba lượt sinh (\%). Chữ đậm đánh dấu kết quả tốt nhất trong từng cột.}
+\label{tab:lihua-heldout}
+\input{generated/heldout_lihua_table}
 \end{table}
 
-Trên LiHua-World, cấu hình CE đạt ACC cao nhất (59,05\%). Khi thêm SET, ACC giảm nhẹ xuống 58,93\%. Trên MultiHop-RAG, mức tăng ACC lớn nhất giữa hai cấu hình liên tiếp xuất hiện từ ST đến F.
-
-\subsection{Kết quả trên 2.156 câu ngoài tập phát triển của MultiHop-RAG}
-Bảng~\ref{tab:mhr-current} dùng seed 101. C0 trả lời đúng 1.250 câu và trả lời sai 624 câu. Khi ưu tiên thời gian, số câu đúng tăng lên 1.278. Thay đổi lớn nhất xuất hiện ở bước F, khi ACC tăng thêm 5,15 điểm phần trăm so với ST (tính trước khi làm tròn). Bước này đồng thời cho phép chọn từ danh sách dài hơn và học thứ tự ưu tiên.
-\begin{table}[htbp]\centering
-\caption{ACC và ERR trên cùng 2.156 câu, tính theo phần trăm.}
-\label{tab:mhr-current}
-\resizebox{\linewidth}{!}{\input{generated/mhr_full_interim}}
+\begin{table}[htbp]\centering\small
+\caption{Kết quả trên tập ngoài phát triển MultiHop-RAG (2.156 câu, \texttt{gemini-3.5-flash-lite}), trung bình $\pm$ độ lệch chuẩn qua ba lượt sinh (\%). Chữ đậm đánh dấu kết quả tốt nhất trong từng cột.}
+\label{tab:mhr-heldout}
+\input{generated/heldout_mhr_table}
 \end{table}
 
-CE đạt tỷ lệ trả lời sai thấp nhất (26,11\%). Với SET, ACC tăng lên 65,49\% nhưng ERR cũng tăng lên 26,58\%. Hai tỷ lệ có thể tăng đồng thời vì một câu còn có thể nhận nhãn trung gian hoặc thiếu phán quyết đa số.
+Trên 435 câu LiHua-World, Qwen2.5-3B đạt ACC cao nhất ở +CE (59,05\%) và giảm nhẹ xuống 58,93\% ở +SET; Phi-3.5-mini tăng mạnh nhất ở +F (từ 46,03\% lên 53,72\%) rồi tiếp tục tăng lên 55,33\% (+CE) và 55,43\% (+SET). Trên 2.156 câu MultiHop-RAG, cả hai mô hình đều đạt ACC cao nhất và ERR thấp nhất ở +SET: Qwen2.5-3B đạt 64,97\% (ERR 26,90\%) và Phi-3.5-mini đạt 65,69\% (ERR 20,19\%, tăng 2,83 điểm so với +CE).
+
+\paragraph{Bằng chứng còn lại trong ngữ cảnh.}
+Trên tập phát triển LiHua-World của Qwen2.5-3B, chúng tôi lần theo 207 đoạn chứa đáp án của 180 câu có nhãn. Hợp của 30 đoạn đầu theo đồ thị và 30 đoạn đầu theo vectơ bao phủ 93,7\% số đoạn chứa đáp án, còn riêng 30 đoạn đầu theo đồ thị bao phủ 61,8\%. Sau khi đóng gói theo thứ tự của MiniRAG tái lập trong giới hạn 4.000 token, phần nguồn chỉ còn chứa 47,3\% số đoạn chứa đáp án.
+
+Trên tập kiểm thử LiHua-World (385 câu có nhãn), số câu thu hồi đủ bằng chứng tăng đều qua các bước: từ 167 (C0) lên 196 (+ST), 229 (+F), 238 (+CE) và 241 (+SET) ở Qwen2.5-3B; và từ 128 (C0) lên 147 (+ST), 202 (+F), 211 (+CE) và 212 (+SET) ở Phi-3.5-mini. Trên 1.902 câu MultiHop-RAG ngoài phát triển có nhãn, tỷ lệ đủ bằng chứng tăng từ 3,3\% (C0) lên 6,0\% (+ST), 9,6\% (+F), 11,1\% (+CE) và 10,5\% (+SET) ở Qwen2.5-3B; tương ứng ở Phi-3.5-mini là 4,1\%, 5,5\%, 8,7\%, 9,6\% và tiếp tục tăng lên 10,2\% ở +SET.
 
 \subsection{Độ nhạy theo lượt sinh}
-Với mỗi cặp cấu hình, chúng tôi đối chiếu nhãn đúng trên từng câu. Nếu $u$ câu chuyển sang đúng và $d$ câu mất nhãn đúng, hiệu ACC bằng $100(u-d)/2156$ điểm phần trăm. Bảng~\ref{tab:sensitivity} dùng kiểm định McNemar chính xác trên các cặp đổi nhãn. Ba cột tương ứng với ba lần sinh trên cùng tập câu hỏi.
+Với mỗi cặp cấu hình trên 2.156 câu ngoài tập phát triển của MultiHop-RAG, chúng tôi đối chiếu nhãn đúng trên từng câu. Nếu $u$ câu chuyển sang đúng và $d$ câu mất nhãn đúng, hiệu ACC bằng $100(u-d)/2156$ điểm phần trăm. Bảng~\ref{tab:sensitivity} báo cáo kiểm định McNemar chính xác trên các cặp đổi nhãn cho cả hai mô hình qua ba seed sinh.
+
 \begin{table}[htbp]\centering\small
-\caption{Hiệu ACC theo điểm phần trăm trên 2.156 câu. Trong ngoặc là giá trị $p$ của phép so ghép cặp ở từng seed.}
+\caption{Hiệu ACC theo điểm phần trăm trên 2.156 câu ngoài phát triển của MultiHop-RAG. Trong ngoặc là giá trị $p$ của kiểm định McNemar ghép cặp ở từng seed.}
 \label{tab:sensitivity}
-\input{generated/selection_pairs}
+\input{generated/selection_pairs_two_slm}
 \end{table}
 
-F cải thiện ACC ở cả ba seed, với biên độ từ 3,34 đến 6,22 điểm phần trăm. Ở bước SET, chiều thay đổi phụ thuộc vào seed. Riêng seed 101 có 215 câu chuyển sang đúng và 211 câu mất nhãn đúng. Chênh lệch ròng bốn câu che khuất việc 426 câu đổi trạng thái. Các so sánh này chưa xác lập một biên sai số trong đó CE và SET có thể coi là tương đương.
+Ở Qwen2.5-3B, F cải thiện ACC có ý nghĩa thống kê ($p < 0{,}01$) ở cả ba seed với biên độ từ 3,34 đến 6,22 điểm phần trăm. Ở bước SET, chiều thay đổi phụ thuộc vào seed: riêng seed 101 có 215 câu chuyển sang đúng và 211 câu mất nhãn đúng (chênh ròng 4 câu dù 426 câu đổi trạng thái), với khoảng tin cậy bootstrap ghép cặp 95\% lần lượt là $[-1{,}67;\,2{,}09]$, $[-2{,}09;\,1{,}62]$ và $[-0{,}93;\,2{,}60]$ điểm ở ba seed.
+
+Ngược lại, ở Phi-3.5-mini, cả ba bước ST so với C0 ($+0{,}97$ đến $+1{,}95$ điểm), F so với ST ($+2{,}37$ đến $+4{,}45$ điểm) và đặc biệt là SET so với CE ($+4{,}13$, $+1{,}90$ và $+2{,}46$ điểm; $p < 0{,}001$, $0{,}047$ và $0{,}011$) đều đạt $p < 0{,}05$ ở cả ba seed. Các giá trị $p$ trong bảng là giá trị danh nghĩa cho từng phép so trên cùng tập câu hỏi.
+
+\subsection{Bước cải tiến nào có lợi cho từng loại câu hỏi?}
+Bảng~\ref{tab:question-types} phân rã kết quả của Qwen2.5-3B-Instruct theo bốn loại câu hỏi có sẵn trong MultiHop-RAG. ST tăng 4,34 điểm phần trăm ở nhóm thời gian. Mức tăng lớn nhất của F so với ST xuất hiện ở nhóm suy luận (10,61 điểm), còn khi thêm CE, nhóm so sánh tăng nhiều nhất (2,59 điểm).
+
+\begin{table}[htbp]\centering\small
+\caption{Phân tích thăm dò trên 2.156 câu ngoài tập phát triển của MultiHop-RAG (Qwen2.5-3B-Instruct). $n$ đếm câu hỏi riêng biệt. C0 là ACC trung bình (\%) qua ba seed. Bốn cột cuối là hiệu ACC so với bước liền trước (điểm phần trăm), tính trước khi làm tròn.}
+\label{tab:question-types}
+\input{generated/selection_by_type}
+\end{table}
+
+Với Qwen2.5-3B, hiệu ACC trung bình từ CE sang SET chỉ là $+0{,}27$ điểm và tập trung ở nhóm thiếu thông tin (trả lời đúng thêm ròng 17, 17 và 10 câu ở ba seed, trong khi gộp ba nhóm có đáp án thay đổi ròng $-13$, $-22$ và $+8$ câu). Trong khi đó, đối chiếu mô tả trên Phi-3.5-mini (với $(\beta,\tau)=(0{,}5,0{,}1)$) cho thấy SET cải thiện trung bình qua ba seed ở cả bốn nhóm: so sánh ($52{,}45\% \to 54{,}71\%$), suy luận ($81{,}69\% \to 82{,}51\%$), thời gian ($56{,}17\% \to 61{,}04\%$) và thiếu thông tin ($54{,}46\% \to 60{,}37\%$). Phân tích theo nhóm mang tính mô tả và gợi ý rằng việc kết hợp độ phủ khía cạnh ($\beta > 0$) cùng ngưỡng dừng sớm ($\tau = 0{,}1$) hỗ trợ Phi-3.5-mini tốt hơn trên các câu hỏi nhiều nguồn.
 
 \subsection{Bằng chứng trong phần nguồn}
-Trên các câu có nhãn bằng chứng, recall đo phần bằng chứng tham chiếu thu hồi được, còn tỷ lệ đủ bằng chứng đếm những câu thu hồi được toàn bộ tập tham chiếu. Từ ST sang F, recall tăng từ 22,1\% lên 31,9\% và tỷ lệ đủ tăng từ 6,0\% lên 9,6\%. Đây cũng là bước có mức tăng ACC lớn nhất. Hai quan sát ở cấp tập câu hỏi chưa cho biết dữ kiện nào quyết định một câu trả lời cụ thể.
+Trên 1.902 câu MultiHop-RAG ngoài phát triển có nhãn bằng chứng, recall đo phần dữ kiện tham chiếu thu hồi được, còn tỷ lệ đủ bằng chứng đếm những câu thu hồi đủ toàn bộ tập tham chiếu. Từ ST sang F, recall tăng từ 22,1\% lên 31,9\% ở Qwen2.5-3B và từ 21,6\% lên 31,1\% ở Phi-3.5-mini; đây đều là bước tăng recall mạnh nhất.
 
-Từ CE sang SET, recall sau làm tròn đều bằng 33,6\%, trong khi tỷ lệ đủ bằng chứng giảm từ 11,1\% xuống 10,5\%. Độ dài nguồn trung bình trên cả 2.156 câu giảm từ 3.442,7 xuống 3.215,1 token, tương ứng khoảng 6,6\%. Để quy đổi phần tiết kiệm này thành độ trễ đầu cuối cần đo thêm thời gian chấm ứng viên và thời gian sinh đáp án.
+Từ CE sang SET, với Qwen2.5-3B, recall sau làm tròn cùng bằng 33,6\%, tỷ lệ đủ bằng chứng giảm nhẹ từ 11,1\% xuống 10,5\%, còn độ dài nguồn trung bình trên cả 2.156 câu giảm từ 3.442,7 xuống 3.215,1 token (khoảng 6,6\%). Với Phi-3.5-mini, bước SET đồng thời tăng recall từ 32,8\% lên 33,7\% và tỷ lệ đủ bằng chứng từ 9,6\% lên 10,2\%, với độ dài nguồn trung bình còn 3.152,5 token. Để quy đổi phần tiết kiệm token này thành độ trễ đầu cuối cần đo thêm thời gian chấm ứng viên bằng cross-encoder và thời gian sinh đáp án.
 
 \subsection{Hai trường hợp đổi phán quyết}
-Chúng tôi chọn ví dụ bằng một quy tắc xác định sau khi có kết quả. Trong thứ tự gốc của seed 101, với các câu ngoài nhóm Null, lấy câu đầu tiên mà SET đạt nhãn đúng còn CE chưa đạt và câu đầu tiên có chiều ngược lại. Nhãn là phán quyết đa số của Gemini. Hai trường hợp minh họa cách câu trả lời thay đổi. Tần suất thay đổi được đo trên toàn bộ tập bằng kiểm định ghép cặp.
+Chúng tôi chọn ví dụ bằng một quy tắc xác định sau khi có kết quả của Qwen2.5-3B ở seed 101. Trong thứ tự gốc, với các câu ngoài nhóm Null, lấy câu đầu tiên mà SET đạt nhãn đúng còn CE chưa đạt và câu đầu tiên có chiều ngược lại. Nhãn là phán quyết đa số của \texttt{gemini-3.5-flash-lite}. Hai trường hợp minh họa cách câu trả lời thay đổi; tần suất thay đổi được đo trên tập ngoài phát triển bằng kiểm định ghép cặp.
 
 \paragraph{Câu \texttt{mhr-0011}, so sánh hai nguồn tin thể thao.}
 Câu hỏi yêu cầu xác nhận đồng thời mục tiêu cải thiện thành tích của đội Davis Cup Australia và kết quả của đội rugby Nam Phi. Đáp án tham chiếu là \emph{Yes}. CE dành phần lớn câu trả lời bàn về đội rugby Australia rồi kết luận thiếu thông tin. SET đề cập cả phát biểu của đội trưởng quần vợt Australia lẫn việc Nam Phi vào bán kết. Giám khảo đổi nhãn từ \emph{error} sang \emph{accurate}. SET vẫn diễn giải gián tiếp mục tiêu của đội Australia. Phán quyết này ghi nhận sự phù hợp với đáp án có/không, còn độ chính xác của từng chi tiết thể thao cần được kiểm tra riêng.
@@ -96,10 +166,7 @@ Câu hỏi yêu cầu xác nhận đồng thời mục tiêu cải thiện thàn
 Câu hỏi kết hợp dấu hiệu về máy đọc sách, khuyến mãi theo thư mời và vụ kiện chống độc quyền để xác định một công ty. Đáp án là Amazon. CE nêu Amazon ngay câu đầu. SET bàn về PayPal, sau đó nhắc tới Amazon như một khả năng và kết thúc trong trạng thái chưa xác định được công ty. Nhãn đổi từ \emph{accurate} sang \emph{neither}. Nếu chỉ dò sự xuất hiện của từ Amazon, cả hai câu trả lời đều đạt. Phép dò chuỗi và phán quyết về toàn bộ câu trả lời vì thế có thể khác nhau ngay cả với đáp án ngắn.
 
 \section{Phạm vi diễn giải}
-Các phép so cộng dồn cho biết hiệu quả của một bước trong điều kiện các bước trước đã có mặt. Động tác mở rộng tập ứng viên đi cùng F trên MultiHop-RAG, vì vậy đối chứng giữ nguyên tập ứng viên giữa ST và F sẽ cần thiết để định lượng riêng giá trị của bộ chấm. Với SET, ACC và ERR phải được đọc cùng chi phí token nguồn và độ đầy đủ của bằng chứng khi phân tích cơ chế. Phép đo chất lượng dùng giám khảo mô hình và một lượt sinh cố định. Kết quả toàn tập mô tả quy trình huấn luyện và đánh giá đã nêu trên đúng bộ câu hỏi này.
+Các phép so cộng dồn cho biết hiệu quả của một bước trong điều kiện các bước trước đã có mặt. Động tác mở rộng tập ứng viên đi cùng F trên MultiHop-RAG, vì vậy đối chứng giữ nguyên tập ứng viên giữa ST và F sẽ cần thiết để định lượng riêng giá trị của bộ chấm. Với SET, ACC và ERR phải được đọc cùng chi phí token nguồn và độ đầy đủ của bằng chứng khi phân tích cơ chế. Các bước F, CE và SET sử dụng nhãn bằng chứng của tập phát triển nhỏ trong cùng kho tài liệu để khớp hồi quy và chọn $(\beta,\tau)$; khả năng chuyển giao trọng số sang một kho tài liệu mới chưa có nhãn vẫn là câu hỏi mở. Hai bộ dữ liệu dùng giám khảo và cách tổng hợp phiếu khác nhau, nên độ lớn của ACC chỉ được đối chiếu trong từng bộ. Độ lặp lại của mỗi giám khảo vẫn có thể đi cùng sai lệch có hệ thống so với người đọc; với các cặp chỉ chênh vài phần mười điểm, cần đối chiếu với người chấm độc lập trước khi kết luận một ưu thế nhỏ.
 
 \section{Kết luận}
-Trên 2.156 câu ngoài tập phát triển, mức tăng ACC lớn nhất qua cả ba seed xuất hiện khi mở rộng danh sách ứng viên và xếp hạng lại ở bước F. Sau khi bổ sung cross-encoder, chính sách chọn tập tiếp tục rút ngắn phần nguồn, nhưng hiệu ACC so với CE nhỏ và đổi chiều giữa các seed.
-\ifFullResults\else
-Điểm toàn tập sẽ chỉ xác định được khi có đủ phán quyết cho 400 câu đánh giá ngoài fold còn lại.
-\fi
+Trên hai bộ chuẩn LiHua-World và MultiHop-RAG với hai mô hình ngôn ngữ nhỏ Qwen2.5-3B-Instruct và Phi-3.5-mini-instruct, quy trình chọn bằng chứng theo ngân sách cải thiện rõ rệt chất lượng trả lời so với MiniRAG tái lập trong cùng giới hạn 4.000 token nguồn: tổng mức tăng ACC đạt 12,16--12,95 điểm phần trăm trên toàn tập LiHua-World (635 câu) và 7,38--7,81 điểm phần trăm trên toàn tập MultiHop-RAG (2.556 câu), nhất quán với kết quả trên tập ngoài phát triển. Mở rộng danh sách ứng viên và học xếp hạng (F, CE) đem lại phần lớn mức tăng trên cả hai bộ dữ liệu. Bước chọn tập theo lợi ích biên trên mỗi token (+SET) giúp rút ngắn nguồn trên MultiHop-RAG ở cả hai mô hình, đồng thời cải thiện ACC có ý nghĩa thống kê ở cả ba seed và hạ ERR xuống thấp nhất (20,20\%) đối với Phi-3.5-mini-instruct, trong khi ở Qwen2.5-3B hiệu ACC so với CE nhỏ và phụ thuộc vào loại câu hỏi. Các đánh giá triển khai tiếp theo cần đo độ trễ đầu cuối và kiểm định khả năng chuyển giao trọng số xếp hạng giữa các miền dữ liệu.

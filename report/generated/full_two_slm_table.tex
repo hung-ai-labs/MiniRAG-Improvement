@@ -1,0 +1,22 @@
+\renewcommand{\arraystretch}{1.24}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Cấu hình} & \multicolumn{2}{c}{\textbf{Phi-3.5-mini-instruct}} & \multicolumn{2}{c}{\textbf{Qwen2.5-3B-Instruct}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & \accup\ (\%) & \errdn\ (\%) & \accup\ (\%) & \errdn\ (\%)\\
+\midrule
+\multicolumn{5}{l}{\textbf{LiHua-World (635)}}\\[2pt]
+C0 & 42,78\,$\pm$\,0,55 & 29,68\,$\pm$\,1,26 & 46,84\,$\pm$\,0,90 & 28,21\,$\pm$\,0,26\\
++ST & 46,60\,$\pm$\,0,18 & 28,17\,$\pm$\,0,91 & 52,84\,$\pm$\,0,94 & 26,32\,$\pm$\,0,27\\
++F & 55,50\,$\pm$\,0,45 & \textbf{24,95}\,$\pm$\,0,75 & 56,08\,$\pm$\,0,95 & \textbf{26,04}\,$\pm$\,1,10\\
++CE & \textbf{55,73}\,$\pm$\,0,84 & 26,18\,$\pm$\,0,42 & 59,34\,$\pm$\,1,00 & 26,81\,$\pm$\,1,03\\
++SET & 54,94\,$\pm$\,0,89 & 25,53\,$\pm$\,0,52 & \textbf{59,58}\,$\pm$\,0,42 & 26,26\,$\pm$\,0,45\\
+\midrule
+\multicolumn{5}{l}{\textbf{MultiHop-RAG (2.556)}}\\[2pt]
+C0 & 57,60\,$\pm$\,2,09 & 20,85\,$\pm$\,0,67 & 57,41\,$\pm$\,0,28 & 29,80\,$\pm$\,1,10\\
++ST & 59,09\,$\pm$\,1,70 & 21,02\,$\pm$\,0,67 & 58,26\,$\pm$\,0,57 & 29,80\,$\pm$\,1,43\\
++F & 62,65\,$\pm$\,0,67 & 21,75\,$\pm$\,0,17 & 63,82\,$\pm$\,1,13 & 28,01\,$\pm$\,1,03\\
++CE & 62,96\,$\pm$\,0,35 & 22,64\,$\pm$\,0,60 & 64,31\,$\pm$\,0,62 & 27,93\,$\pm$\,1,36\\
++SET & \textbf{65,41}\,$\pm$\,0,95 & \textbf{20,20}\,$\pm$\,0,61 & \textbf{64,79}\,$\pm$\,0,50 & \textbf{27,09}\,$\pm$\,1,14\\
+\bottomrule
+\end{tabular*}

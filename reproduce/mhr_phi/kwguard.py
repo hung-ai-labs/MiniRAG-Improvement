@@ -59,7 +59,16 @@ def _split(path, query_id):
 def _log(query_id, seed, split, reason):
     event = {'query_id': query_id, 'seed': int(seed), 'split': split, 'reason': reason}
     line = (json.dumps(event, ensure_ascii=False) + '\n').encode('utf-8')
-    with EVENTS.open('ab', buffering=0) as handle:
+    try:
+        handle = EVENTS.open('ab', buffering=0)
+    except (RuntimeError, FileExistsError) as refused:
+        # The offline CE/SET audit guards allow only new files inside their own row directory. This shared event
+        # log is a convenience copy: the record keeps 'keyword_guard' and each summary counts it, so skip only that
+        # refusal (DEVIATIONS.md 2026-11-21) and let every other error propagate.
+        if str(refused).startswith(('Write outside CE directories', 'Write outside SET directories', 'ADD-ONLY')):
+            return
+        raise
+    with handle:
         # Serialize appends across Windows CRT file descriptors as well as POSIX workers.
         if os.name == 'nt':
             import msvcrt

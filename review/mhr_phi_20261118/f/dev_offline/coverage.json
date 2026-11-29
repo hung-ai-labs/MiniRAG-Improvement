@@ -1,0 +1,42 @@
+{
+  "labelled": 353,
+  "tolerance_questions": 8,
+  "table": {
+    "native@30": {
+      "full_evidence": 98,
+      "size_median": 30.0,
+      "size_max": 30
+    },
+    "native@45": {
+      "full_evidence": 109,
+      "size_median": 45.0,
+      "size_max": 45
+    },
+    "native@60": {
+      "full_evidence": 115,
+      "size_median": 60.0,
+      "size_max": 60
+    },
+    "native@90": {
+      "full_evidence": 127,
+      "size_median": 90.0,
+      "size_max": 90
+    },
+    "native@120": {
+      "full_evidence": 132,
+      "size_median": 120.0,
+      "size_max": 120
+    },
+    "native@all": {
+      "full_evidence": 139,
+      "size_median": 191.0,
+      "size_max": 283
+    },
+    "all+dense30": {
+      "full_evidence": 279,
+      "size_median": 206.0,
+      "size_max": 304
+    }
+  },
+  "chosen_pool": "native@120"
+}

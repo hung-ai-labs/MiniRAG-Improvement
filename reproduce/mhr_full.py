@@ -1,4 +1,4 @@
-"""Prepare and score one Qwen MultiHop-RAG evaluation over all 2,556 questions."""
+"""Prepare and score a MultiHop-RAG evaluation over all 2,556 questions."""
 from __future__ import annotations
 
 import argparse
@@ -6,8 +6,10 @@ from collections import Counter
 import csv
 import hashlib
 from pathlib import Path
+from statistics import mean, stdev
 
-from reproduce.mhr_st.common import DATA, JUDGE, ROOT, OUT as ST, records, sha, write, read
+from reproduce.mhr_phi import profile
+from reproduce.mhr_st.common import DATA, JUDGE, ROOT, SEEDS, OUT as ST, records, sha, write, read
 
 OUT = ROOT / "review/mhr_full_20261119"
 SEED = 101  # the generation seed shared by both frozen cohorts
@@ -16,6 +18,22 @@ F = ROOT / "review/mhr_f_20261114"
 CE = ROOT / "review/mhr_ce_20261116"
 SET = ROOT / "review/mhr_set_20261117"
 DEV_C0 = ROOT.parent / "MiniRAG/runs/multihop_rag/dev400/C0_s101"
+PHI = ST == profile.ST
+if PHI:
+    OUT = profile.OUT / "full"
+    F, CE, SET = profile.F, profile.CE, profile.SET
+    DEV_C0 = profile.DEV_C0
+FROZEN_OUT = OUT
+FROZEN_SEED = SEED
+
+
+def seed_directory(seed):
+    return FROZEN_OUT if seed == FROZEN_SEED else FROZEN_OUT / f"s{seed}"
+
+
+def select_seed(seed):
+    global SEED, OUT
+    SEED, OUT = seed, seed_directory(seed)
 
 
 def csv_rows(path):
@@ -44,9 +62,9 @@ def questions():
     return whole, dev, test
 
 
-def test_verdicts(arm):
+def test_verdicts(arm, seed):
     root = {"C0": ST, "ST": ST, "F": F, "CE": CE, "SET": SET}[arm]
-    return root / f"test/{arm}_s{SEED}/judge_gemini35/per_question.csv"
+    return root / f"test/{arm}_s{seed}/judge_gemini35/per_question.csv"
 
 
 def sha_text(value):
@@ -100,6 +118,28 @@ def nested_set_params(rows, fold, features, labels, meta, pools, facet_map, chun
 
 def prepare():
     whole, dev, test = questions()
+    if SEED != FROZEN_SEED:
+        frozen_path = FROZEN_OUT / "context_manifest.json"
+        frozen = read(frozen_path)
+        if frozen["generation_seed"] != FROZEN_SEED or frozen["contexts_sha256"] != sha(dev_contexts_path()):
+            raise ValueError("Frozen out-of-fold development contexts changed")
+        manifest = frozen | {
+            "generation_seed": SEED,
+            "dev_context_seed": FROZEN_SEED,
+            "dev_context_manifest_sha256": sha(frozen_path),
+            "test_verdicts_sha256": {arm: sha(test_verdicts(arm, SEED)) for arm in ARMS},
+        }
+        for arm in ARMS:
+            verified_test_labels(arm, test, manifest)
+        destination = OUT / "context_manifest.json"
+        if destination.exists():
+            if read(destination) != manifest:
+                raise ValueError("Prepared supplemental inputs differ from the frozen inputs")
+        else:
+            write(destination, manifest)
+        print(f"Seed {SEED}: verified {len(test)} archived judgments per configuration and {len(dev)} frozen development contexts.")
+        return
+
     from reproduce.mhr_ce import offline
     from reproduce.mhr_ce.local_runtime import install
 
@@ -110,7 +150,8 @@ def prepare():
     from reproduce.mhr_set.offline import csv_write, jsonl
 
     raw_rows, raw_pools, pool_name, _, folds, features, labels, meta, _ = offline.dev_data()
-    if keyed(raw_rows) != dev or pool_name != "native@all":
+    expected_pool = profile.f_pool() if PHI else "native@all"
+    if keyed(raw_rows) != dev or pool_name != expected_pool:
         raise ValueError("Stored development inputs changed")
     chunks, _, by_time = base.corpus()
     pools = {qid: base.variants(row)[pool_name] if row["status"] == "ok" else []
@@ -150,12 +191,16 @@ def prepare():
     context_path = OUT / "dev_contexts.jsonl"
     csv_write(OUT / "questions_full.csv", list(next(iter(whole.values()))), whole.values())
     jsonl(context_path, contexts)
-    write(OUT / "context_manifest.json", {
+    manifest = {
         "generation_seed": SEED, "n": len(whole), "existing_test": len(test), "new_dev": len(dev),
         "dev_st_replays": len(temporal), "set_nested_params": chosen,
         "contexts_sha256": sha(context_path),
-        "test_verdicts_sha256": {arm: sha(test_verdicts(arm)) for arm in ARMS},
-    })
+        "test_verdicts_sha256": {arm: sha(test_verdicts(arm, SEED)) for arm in ARMS},
+    }
+    if PHI:
+        manifest["model"] = profile.MODEL
+        manifest["pool"] = pool_name
+    write(OUT / "context_manifest.json", manifest)
     print(f"Verified {len(whole)} questions and prepared {len(dev)} context bundles.")
 
 
@@ -164,52 +209,122 @@ def majority(labels):
     return label if count >= 2 else "no_majority"
 
 
-def summarize():
-    whole, dev, test = questions()
-    manifest = read(OUT / "context_manifest.json")
-    dev_path = OUT / "dev_verdicts.jsonl"
+def dev_contexts_path():
+    return FROZEN_OUT / "dev_contexts.jsonl"
+
+
+def verified_test_labels(arm, test, manifest):
+    path = test_verdicts(arm, manifest["generation_seed"])
+    if sha(path) != manifest["test_verdicts_sha256"][arm]:
+        raise ValueError(f"Frozen verdicts changed for {arm}")
+    old = keyed(csv_rows(path))
+    if set(old) != set(test) or any(row["Type"] != test[qid]["Type"] for qid, row in old.items()):
+        raise ValueError(f"Test verdict coverage differs for {arm}")
+    return {qid: row["majority"] for qid, row in old.items()}
+
+
+def quality(labels):
+    counts = dict(Counter(labels.values()))
+    if counts.keys() - {"accurate", "error", "neither", "unparsed", "no_majority"}:
+        raise ValueError("Unknown or incomplete verdicts")
+    total = len(labels)
+    return {"n": total, "counts": counts, "acc": 100 * counts.get("accurate", 0) / total,
+            "err": 100 * counts.get("error", 0) / total}
+
+
+def seed_result(seed, whole, dev, test):
+    folder = seed_directory(seed)
+    manifest = read(folder / "context_manifest.json")
+    if manifest["generation_seed"] != seed:
+        raise ValueError(f"Manifest has the wrong seed for s{seed}")
+    dev_path = folder / "dev_verdicts.jsonl"
     dev_verdicts = keyed(records(dev_path)) if dev_path.exists() else None
-    if dev_verdicts is not None and set(dev_verdicts) != set(dev):
+    if dev_verdicts is not None and (set(dev_verdicts) != set(dev) or
+            any(set(row["verdicts"]) != set(ARMS) for row in dev_verdicts.values())):
         raise ValueError("Development verdicts must be complete before reporting full-set metrics")
-    result = {"generation_seed": SEED, "judge": JUDGE, "n_full": len(whole),
+    result = {"generation_seed": seed, "judge": JUDGE, "n_full": len(whole),
               "n_existing": len(test), "n_pending": len(dev) if dev_verdicts is None else 0, "arms": {}}
-    allowed = {"accurate", "error", "neither", "unparsed", "no_majority"}
+    if PHI:
+        result["model"] = profile.MODEL
     for arm in ARMS:
-        path = test_verdicts(arm)
-        if sha(path) != manifest["test_verdicts_sha256"][arm]:
-            raise ValueError(f"Frozen verdicts changed for {arm}")
-        old = keyed(csv_rows(path))
-        if set(old) != set(test) or any(row["Type"] != test[qid]["Type"] for qid, row in old.items()):
-            raise ValueError(f"Test verdict coverage differs for {arm}")
-        labels = {qid: row["majority"] for qid, row in old.items()}
+        labels = verified_test_labels(arm, test, manifest)
         if dev_verdicts is not None:
             labels.update({qid: row["verdicts"][arm] for qid, row in dev_verdicts.items()})
-        counts = dict(Counter(labels.values()))
-        if counts.keys() - allowed:
-            raise ValueError(f"Unknown or incomplete verdicts for {arm}")
-        total = len(labels)
-        result["arms"][arm] = {"n": total, "counts": counts,
-                               "acc": 100 * counts.get("accurate", 0) / total,
-                               "err": 100 * counts.get("error", 0) / total}
+        result["arms"][arm] = quality(labels)
+    return result
+
+
+def summarize():
+    result = seed_result(SEED, *questions())
     write(OUT / "results.json", result)
     print(f"Covered {result['n_full'] - result['n_pending']}/{result['n_full']} questions per configuration.")
 
 
+def aggregate():
+    cohorts = questions()
+    results = {}
+    inputs = {}
+    frozen_manifest = sha(FROZEN_OUT / "context_manifest.json")
+    contexts_sha = sha(dev_contexts_path())
+    for seed in SEEDS:
+        directory = seed_directory(seed)
+        manifest = read(directory / "context_manifest.json")
+        if (manifest["contexts_sha256"] != contexts_sha or
+                (seed != FROZEN_SEED and manifest.get("dev_context_manifest_sha256") != frozen_manifest)):
+            raise ValueError(f"Seed {seed} does not use the frozen out-of-fold development contexts")
+        result = seed_result(seed, *cohorts)
+        if result["n_pending"]:
+            raise ValueError(f"Seed {seed} does not cover all {result['n_full']} questions")
+        results[str(seed)] = result["arms"]
+        inputs[str(seed)] = {name: sha(directory / name) for name in ("context_manifest.json", "dev_verdicts.jsonl")}
+
+    summary = {}
+    for arm in ARMS:
+        summary[arm] = {}
+        for metric in ("acc", "err"):
+            values = [arms[arm][metric] for arms in results.values()]
+            summary[arm][metric] = {"mean": mean(values), "sd": stdev(values)}
+    model = profile.MODEL if PHI else "Qwen/Qwen2.5-3B-Instruct"
+    write(FROZEN_OUT / "results_three_seeds.json", {
+        "model": model,
+        "judge": JUDGE,
+        "judge_passes": 3,
+        "n_full": len(cohorts[0]),
+        "n_dev": len(cohorts[1]),
+        "n_test": len(cohorts[2]),
+        "generation_seeds": SEEDS,
+        "dev_context_seed": FROZEN_SEED,
+        "sd_definition": "Sample standard deviation across generation seeds; per-seed metrics use three-pass majority labels.",
+        "seeds": results,
+        "generation_mean_sd": summary,
+        "input_sha256": inputs,
+    })
+    print(f"{model}: aggregated {len(SEEDS)} seeds with {len(cohorts[0])} questions per seed and configuration.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=("prepare", "answers", "judge", "report"))
+    parser.add_argument("step", choices=("prepare", "answers", "judge", "report", "aggregate"))
+    parser.add_argument("--seed", type=int, choices=SEEDS, default=FROZEN_SEED)
     parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--phi-baseline", action="store_true", help="judge only the archived Phi C0 development answers")
     args = parser.parse_args()
+    if args.phi_baseline and (not PHI or args.step != "judge" or args.seed != FROZEN_SEED):
+        parser.error("--phi-baseline requires the Phi profile and the seed-101 judge step")
+    select_seed(args.seed)
     if args.step == "prepare":
         prepare()
     elif args.step == "report":
         summarize()
+    elif args.step == "aggregate":
+        aggregate()
     else:
         from reproduce import mhr_full_online
+        mhr_full_online.full.select_seed(args.seed)
         if args.step == "answers":
             mhr_full_online.answers()
         else:
-            mhr_full_online.judge(args.rounds)
+            mhr_full_online.judge(args.rounds, phi_baseline=args.phi_baseline)
 
 
 if __name__ == "__main__":

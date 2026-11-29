@@ -1,0 +1,64 @@
+{
+  "generation_seed": 303,
+  "judge": "gemini-3.5-flash-lite",
+  "n_full": 2556,
+  "n_existing": 2156,
+  "n_pending": 0,
+  "arms": {
+    "C0": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1461,
+        "error": 765,
+        "neither": 330
+      },
+      "acc": 57.159624413145536,
+      "err": 29.929577464788732
+    },
+    "ST": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1488,
+        "error": 764,
+        "neither": 301,
+        "no_majority": 1,
+        "unparsed": 2
+      },
+      "acc": 58.21596244131455,
+      "err": 29.890453834115807
+    },
+    "F": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1598,
+        "error": 740,
+        "neither": 214,
+        "no_majority": 4
+      },
+      "acc": 62.519561815336466,
+      "err": 28.95148669796557
+    },
+    "CE": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1633,
+        "error": 722,
+        "neither": 198,
+        "no_majority": 3
+      },
+      "acc": 63.888888888888886,
+      "err": 28.247261345852895
+    },
+    "SET": {
+      "n": 2556,
+      "counts": {
+        "accurate": 1659,
+        "error": 669,
+        "neither": 222,
+        "no_majority": 6
+      },
+      "acc": 64.90610328638498,
+      "err": 26.173708920187792
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "at": "2026-11-20T16:37:10.651479+00:00",
+  "judge_model": "gemini-3.5-flash-lite",
+  "slm": {
+    "at": "2026-11-20T16:37:14.762856+00:00",
+    "model": "microsoft/Phi-3.5-mini-instruct",
+    "served_models": [
+      "microsoft/Phi-3.5-mini-instruct",
+      "minirag-slm"
+    ],
+    "vllm_version": "0.11.0",
+    "registered_model_revision": "2fe192450127e6a83f7441aef6e3ca586c338b77",
+    "observed_model_revision": null
+  },
+  "gemini": [
+    {
+      "key_slot": 1,
+      "status": 401
+    },
+    {
+      "key_slot": 2,
+      "status": 200,
+      "model": {
+        "name": "models/gemini-3.5-flash-lite",
+        "version": "3.5-flash-lite-07-2026",
+        "displayName": "Gemini 3.5 Flash Lite"
+      }
+    }
+  ]
+}

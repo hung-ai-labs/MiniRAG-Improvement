@@ -1,5 +1,7 @@
 """Generate the manuscript's tables from the two held-out evaluation reports."""
+import csv
 import json
+from collections import Counter
 from pathlib import Path
 from statistics import mean
 
@@ -17,6 +19,22 @@ def number(value, digits=2):
 
 def write_experiment_details(lihua_report, multihop_report):
     seeds = ("101", "202", "303")
+    kinds = {"inference": "Suy luận", "comparison": "So sánh",
+             "temporal": "Thời gian", "null": "Thiếu thông tin"}
+    with (MULTIHOP / "test/SET_s101/judge_gemini35/per_question.csv").open(encoding="utf-8-sig", newline="") as f:
+        counts = Counter(row["Type"] for row in csv.DictReader(f))
+    if set(counts) != set(kinds) or sum(counts.values()) != multihop_report["n"]:
+        raise ValueError("Question types do not cover the evaluation set")
+    by_type = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}\toprule",
+               r"Loại câu hỏi & $n$ & C0 & ST$-$C0 & F$-$ST & CE$-$F & SET$-$CE\\\midrule"]
+    for kind, label in kinds.items():
+        acc = [mean(multihop_report["seeds"][s]["by_type"][kind]["quality"][arm]["accurate"]
+                    for s in seeds) for arm, _ in ARMS]
+        changes = [f"{b-a:+.2f}".replace(".", ",") if abs(b-a) >= .005 else "0,00"
+                   for a, b in zip(acc, acc[1:])]
+        by_type.append(" & ".join([label, str(counts[kind]), number(acc[0]), *changes]) + r"\\")
+    by_type.append(r"\bottomrule\end{tabular*}")
+    (OUTPUT / "selection_by_type.tex").write_text("\n".join(by_type) + "\n", encoding="utf-8")
     comparisons = [
         ("mhr_st_20261112", "ST_vs_C0"),
         ("mhr_f_20261114", "F_vs_ST"),

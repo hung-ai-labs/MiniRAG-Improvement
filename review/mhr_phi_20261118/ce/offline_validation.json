@@ -1,0 +1,18 @@
+{
+  "source_files_compiled": 6,
+  "historical_arms_equal": [
+    "C0",
+    "ST",
+    "F",
+    "ORACLE"
+  ],
+  "F_reference_questions_checked": 400,
+  "cross_fitted_scores_checked": 47705,
+  "fold_exclusion_and_assignment": true,
+  "duplicate_logits_merge": true,
+  "csv_bytes_and_quoting": true,
+  "native_tie_order": true,
+  "missing_logits_fail": true,
+  "frozen_model_verified": true,
+  "api_calls": 0
+}

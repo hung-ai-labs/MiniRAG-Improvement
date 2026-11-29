@@ -44,8 +44,9 @@ while ($true) {
         if ($restarts -ge 8) { Say 'restart budget used up' }
         else {
             Say "C0 not running (state=$(State)), starting execute"
+            $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'   # unique per start: never overwrite an earlier run's logs
             Start-Process -FilePath $Py -ArgumentList '-B', '-u', '-m', 'reproduce.mhr_phi.launch', 'reproduce.mhr_phi.c0', 'execute' -WorkingDirectory $Root `
-                -RedirectStandardOutput (Join-Path $Out "c0_execute_$restarts.out.log") -RedirectStandardError (Join-Path $Out "c0_execute_$restarts.err.log") -WindowStyle Hidden
+                -RedirectStandardOutput (Join-Path $Out "c0_execute_$stamp.out.log") -RedirectStandardError (Join-Path $Out "c0_execute_$stamp.err.log") -WindowStyle Hidden
             $restarts++
         }
     }

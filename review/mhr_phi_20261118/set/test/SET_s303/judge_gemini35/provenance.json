@@ -1,0 +1,19 @@
+{
+  "judge_model": "gemini-3.5-flash-lite",
+  "composed_at": "2026-11-26T09:56:41.355909+00:00",
+  "verdict_origin": {
+    "C0_identical_answer": 6,
+    "ST_identical_answer": 0,
+    "F_identical_answer": 19,
+    "CE_identical_answer": 31,
+    "judged_SET": 2100
+  },
+  "set_answers_sha256": "313ba410b0c91f80dc37813d4dffd2b018174287bb82f4669e8032350c1155dd",
+  "journals_sha256": {
+    "C0": "d690ae9c0360078db0e5386fed461777828e46acf2d65eeca3e47a16d55a251c",
+    "ST": "dfbd002d70c76efa692090333270c4da43d6b62a7b8fdaafc177ee71fea502b3",
+    "F": "46f1818e11d726d1fdd2d8c914a5699f22fc83eef9d689e71fbf82ff8b02ecd1",
+    "CE": "7c2dc07b40d094c0015ee7ff30e69367a10aac774dc13cb03e504d382f1b8333",
+    "SET": "5f8ec08eff784994f07db7d2a941a724bc91fa6f0d52d4394052d5c4f8e47ac4"
+  }
+}

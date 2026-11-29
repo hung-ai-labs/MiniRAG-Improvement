@@ -114,6 +114,18 @@ Invoke-Phi reproduce.mhr_set.run finish
 
 The existing SET judge code applies the November 18 amendment from its first attempt. A slot with at least five `parse_failed` cycles is marked `unparsed` and contributes no accurate vote. SET finish also runs the registered CE seed-101 drift sample, entity metric, and Fleiss κ checks.
 
+## Full MultiHop-RAG evaluation (2,556 questions)
+
+After the five seed-101 test verdict files exist, prepare the 400 development questions and score the complete benchmark.
+
+```powershell
+Invoke-Phi reproduce.mhr_full prepare
+Invoke-Phi reproduce.mhr_full answers
+Invoke-Phi reproduce.mhr_full judge
+```
+
+The full run reuses the 2,156 seed-101 test verdicts and the 400 archived C0 answers. F and CE use their development scores from outside each question's fold, and SET tunes its parameters within the outer fold's training portion. The candidate pool stays fixed at the registered Phi pool. If only judging credentials are available, `Invoke-Phi reproduce.mhr_full judge --phi-baseline` completes C0 and preserves its judge votes for the full run. A complete `review/mhr_phi_20261118/full/results.json` has `n_pending: 0` and `n: 2556` for every configuration.
+
 ## Qwen assumptions and handling
 
 | Location | Phi handling |

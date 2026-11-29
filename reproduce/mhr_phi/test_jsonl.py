@@ -27,7 +27,8 @@ def original(name, file):
 
 def main():
     assert phased_qa.read_jsonl is jsonl.read_jsonl
-    assert judge_run.read_records is jsonl.read_records
+    # DEVIATIONS.md 2026-11-21: the `unparsed` rule wraps the JSONL reader; the JSONL layer itself is unchanged.
+    assert judge_run.read_records._phi_unparsed and judge_run.read_records.__wrapped__ is jsonl.read_records
     assert common.records is jsonl.records
     o_pq = original('phased_qa', p.SHARED_SOURCE / 'reproduce/research/phased_qa.py')
     o_jr = original('judge_run', p.SHARED_SOURCE / 'reproduce/research/judge_run.py')

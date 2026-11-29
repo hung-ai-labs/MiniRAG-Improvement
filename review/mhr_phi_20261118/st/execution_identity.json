@@ -1,0 +1,27 @@
+{
+  "implementation_sha256": {
+    "adapter.py": "7874d0a539839675e70377b35ec6e72563f1e0af30e56f6ce6c2a05114d20b69",
+    "common.py": "94e609a04ba8786ef4a0adc08c367067f9821045c6dae99067920b6addfe7687",
+    "finish.py": "17c560433707cd1a896b77d58883ccf288f196fb565539088cc160e98cc47c13",
+    "judge.py": "483f92650c32e480949d4f831f2e01aab30c3e0220903f2502b1a2c2b5b33ba9",
+    "pipeline.py": "77d0f388777a93e636cf6aa2122f5d62a74231b5fdf8507fcbe0c6157a3a5eaf",
+    "report.py": "4157d7585a61041478bec4834a17e77395d103ac65f73495ae638d3a20e9befb",
+    "run.py": "3a046e740fc169a027041c57e5a75822c366444fc895860240dfe68dbadf4a8c",
+    "__init__.py": "575794de93fba1459efa2b51fde422279d01e9876c634bfe011a4fae88ac7f8d"
+  },
+  "protocol_sha256": "c30532aec3a5cd621ff9a6bbc44d6376630a2098e36e24ece2717610393e7582",
+  "embedding_cache": {
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "files_sha256": {
+      "config.json": "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41",
+      "model.safetensors": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+      "special_tokens_map.json": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3",
+      "tokenizer.json": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+      "tokenizer_config.json": "acb92769e8195aabd29b7b2137a9e6d6e25c476a4f15aa4355c233426c61576b",
+      "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    }
+  },
+  "workers": 3,
+  "dev_smoke_sha256": "069e8cae33119778fd73c47c2cc803ddd67ad53fa6c17288c4445246e692b529"
+}

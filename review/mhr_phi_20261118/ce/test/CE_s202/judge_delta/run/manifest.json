@@ -1,0 +1,15 @@
+{
+  "questions_sha256": "e2be74513507a7eccb2e1862cb4d1b08bf7da705120e0321cec79212ba251c63",
+  "answers_sha256": "a12129a7242e17a829fdf71d9d105806f825ad12a362c4f63b973be820eaed7b",
+  "answer_column": "minirag",
+  "judge_model": "gemini-3.5-flash-lite",
+  "passes": 3,
+  "seed": 13,
+  "prompt_sha256": "d1e49a3517ee71886412c643e239f6f1c82bcc51f10adbeba7c0aa31c12c5057",
+  "invalid_tries": 3,
+  "label_contract": [
+    "accurate",
+    "error",
+    "neither"
+  ]
+}

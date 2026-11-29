@@ -1,0 +1,11 @@
+{
+  "query_id": "mhr-0004",
+  "pairs": 32,
+  "max_abs_gpu_cpu_gap": 9.5367431640625e-06,
+  "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "gpu": "A10G",
+  "pools_sha256": {
+    "review\\mhr_phi_20261118\\f\\dev\\s101\\pools.jsonl": "4920750b64661ab0e37b4a89f8f0894ec0963d30ca771ab7a0d7dc5aa86cd420"
+  }
+}
