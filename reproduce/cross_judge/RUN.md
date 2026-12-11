@@ -1,57 +1,57 @@
-# Chấm chéo DeepSeek–Gemini: hướng dẫn chạy
+# DeepSeek–Gemini Cross-Judge Check: Run Guide
 
-Mục đích: kiểm tra xem kết luận CE → SET có giữ nguyên khi đổi giám khảo trên **cùng** các câu trả lời không.
-Chỉ đổi mô hình giám khảo. Prompt, rubric, bộ đọc nhãn và cách tổng hợp của từng bộ dữ liệu giữ nguyên.
+Purpose: verify whether the CE → SET comparison holds when swapping judges on the **exact same** answers.
+Only the judge model changes. Each dataset's prompt, rubric, label parser and aggregation rule remain unchanged.
 
-| Bộ dữ liệu | Giám khảo gốc | Giám khảo chấm thêm | Câu trả lời | Lời gọi |
-|---|---|---|---|---|
-| MultiHop-RAG | `gemini-3.5-flash-lite` | `deepseek-flash` | 12.099 | 36.297 |
-| LiHua-World | `deepseek-flash` | `gemini-3.5-flash-lite` | 2.605 | 7.815 |
+| Dataset | Original Judge | Swapped Judge | Unique Answers | Calls |
+|---|---|---|---:|---:|
+| MultiHop-RAG | `gemini-3.5-flash-lite` | `deepseek-flash` | 12,099 | 36,297 |
+| LiHua-World | `deepseek-flash` | `gemini-3.5-flash-lite` | 2,605 | 7,815 |
 
-Phạm vi: cấu hình CE và SET, ba seed, ba lượt chấm cho mỗi câu trả lời khác nhau.
-Ước tính DeepSeek khoảng **$7**, có ngưỡng chặn $15. Trong repo chưa có giá Gemini; ước tính khoảng 2,4 triệu token đầu vào.
-Ngưỡng chặn Gemini là 10.000 HTTP request, tính cả các lần thử lại.
+Scope: CE and SET configurations, three seeds, three judge passes per unique answer.
+DeepSeek estimated cost is **~$7**, with a $15 hard cap. Gemini pricing is not stored in the repo; estimated input is ~2.4M tokens.
+The Gemini hard cap is 10,000 HTTP requests, including retries.
 
-## Cần có
+## Requirements
 
-- Python 3.9 trở lên. Code chỉ dùng thư viện chuẩn, không cần cài thêm gì.
-- Key `DEEPSEEK_API_KEY` và key Gemini (`GEMINI_API_KEY`, hoặc `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, …, hoặc `GOOGLE_API_KEY`).
-  Code đọc key theo thứ tự: biến môi trường, rồi file `.env` ghi trong `MINIRAG_DOTENV`, rồi `.env` ở gốc repo.
-  Code không in và không ghi key ra file. **Không commit `.env`.**
+- Python 3.9+. Uses only the standard library; no extra packages required.
+- `DEEPSEEK_API_KEY` and Gemini key(s) (`GEMINI_API_KEY`, or `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, …, or `GOOGLE_API_KEY`).
+  Keys are loaded in order: environment variables, then the `.env` path in `MINIRAG_DOTENV`, then `.env` at the repo root.
+  The code never prints or writes keys to disk. **Never commit `.env`.**
 
-## Các bước (chạy từ gốc repo `MiniRAG-Improvement`)
+## Steps (run from the `MiniRAG-Improvement` repo root)
 
 ```powershell
-git pull                      # nhánh phi-multihop-ladder
-$env:MINIRAG_DOTENV = "C:\duong\dan\toi\.env"     # bash: export MINIRAG_DOTENV=/duong/dan/toi/.env
+git pull                      # branch main / phi-multihop-ladder
+$env:MINIRAG_DOTENV = "C:\path\to\.env"     # bash: export MINIRAG_DOTENV=/path/to/.env
 
-python -B -m reproduce.cross_judge.test_cross_judge          # 1. test offline, phải ra OK
-python -B -m reproduce.cross_judge.run plan --judge both     # 2. không gọi mạng; in số lời gọi và chi phí ước tính
-python -B -m reproduce.cross_judge.run smoke --judge both    # 3. 10 lời gọi cho mỗi giám khảo
-python -B -m reproduce.cross_judge.analyze --partial         #    xem nhanh: không lỗi là được
-python -B -m reproduce.cross_judge.run run --judge both      # 4. chạy toàn bộ
-python -B -m reproduce.cross_judge.analyze                   # 5. phân tích
+python -B -m reproduce.cross_judge.test_cross_judge          # 1. offline tests, must print OK
+python -B -m reproduce.cross_judge.run plan --judge both     # 2. offline; prints call counts & cost estimate
+python -B -m reproduce.cross_judge.run smoke --judge both    # 3. 10 calls per judge
+python -B -m reproduce.cross_judge.analyze --partial         #    quick check: should exit cleanly
+python -B -m reproduce.cross_judge.run run --judge both      # 4. full run
+python -B -m reproduce.cross_judge.analyze                   # 5. final analysis
 ```
 
-Bước 4 ghi kết quả vào journal theo kiểu chỉ ghi thêm. Nếu bị ngắt (mất mạng, tắt máy, lỗi 429…), chạy lại đúng lệnh đó:
-code tự bỏ qua các lời gọi đã có phán quyết. Có thể chạy riêng từng giám khảo bằng `--judge deepseek` hoặc `--judge gemini`.
+Step 4 appends verdicts to an append-only journal. If interrupted (network drop, shutdown, HTTP 429, etc.), rerun the exact same command:
+already-recorded verdicts are skipped automatically. You can run each judge separately via `--judge deepseek` or `--judge gemini`.
 
-Trên MultiHop-RAG, nếu không đọc được nhãn, code hỏi lại tối đa 3 lần như giám khảo gốc (`judge_run.py --invalid-tries 3`).
-Các lần hỏi lại này được ghi `unparsed_reask` trong file `*_calls.jsonl`. Đây là hành vi bình thường.
+On MultiHop-RAG, if a label cannot be parsed, the runner re-asks up to 3 times just like the original judge (`judge_run.py --invalid-tries 3`).
+These retries are recorded as `unparsed_reask` in `*_calls.jsonl`. This is expected behavior.
 
-## Khi có sự cố
+## Troubleshooting
 
-- **`BudgetStop`**: đã chạm ngưỡng chi phí hoặc ngưỡng số request. Đừng tự nâng ngưỡng. Báo Tài kèm dòng lỗi và tổng chi phí
-  (trường `budget_charge_usd` trong `review/cross_judge_20261124/*_calls.jsonl`). Ngưỡng nằm trong `approved_budget.json`.
-- **`Missing API key(s)`**: kiểm tra lại `MINIRAG_DOTENV` hoặc tên biến trong `.env`.
-- **Lỗi 401/403**: key sai hoặc hết quyền. Lỗi 429/5xx được tự thử lại; nếu vẫn dừng thì chạy lại lệnh.
-- **`analyze` báo `AssertionError: ... recomputed ..., expected ...`**: số tính lại bằng giám khảo gốc không khớp với bảng chính.
-  Dừng lại và báo Tài, không sửa số hay sửa code để chạy qua.
-- **`analyze` báo `Missing verdicts for ...`**: bước 4 chưa chạy xong; chạy lại bước 4.
+- **`BudgetStop`**: hit the USD or request cap. Do not raise the cap unilaterally. Report the error line and total spend
+  (`budget_charge_usd` in `review/cross_judge_20261124/*_calls.jsonl`). Caps live in `approved_budget.json`.
+- **`Missing API key(s)`**: check `MINIRAG_DOTENV` or variable names in `.env`.
+- **HTTP 401/403**: invalid or unauthorized key. HTTP 429/5xx are retried automatically; if it still stops, rerun the command.
+- **`analyze` raises `AssertionError: ... recomputed ..., expected ...`**: recomputed original-judge numbers do not match the main table.
+  Stop and investigate; do not patch numbers or bypass the assertion.
+- **`analyze` raises `Missing verdicts for ...`**: step 4 is incomplete; rerun step 4.
 
-## Gửi kết quả lại
+## Submitting Results
 
-Sau bước 5, commit các file sau rồi push lên nhánh `phi-multihop-ladder`:
+After step 5, commit and push the following files:
 
 ```powershell
 git add review/cross_judge_20261124 report/generated/cross_judge.tex
@@ -59,5 +59,5 @@ git commit -m "Cross-judge DeepSeek-Gemini: CE and SET on both datasets"
 git push
 ```
 
-Trước khi commit, kiểm tra `git status` để chắc chắn không có `.env` hay file chứa key.
-Thư mục kết quả gồm journal phán quyết, file biên nhận từng lời gọi (`*_calls.jsonl`), `plan.json`, `RESULTS.json` và `approved_budget.json`.
+Before committing, check `git status` to ensure `.env` or any file containing keys is never staged.
+The output directory contains the verdict journals, per-call receipts (`*_calls.jsonl`), `plan.json`, `RESULTS.json` and `approved_budget.json`.

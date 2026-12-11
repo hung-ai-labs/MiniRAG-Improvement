@@ -1,93 +1,91 @@
-# Bàn giao: chạy nốt ladder MultiHop-RAG × Phi-3.5-mini
+# Handoff: Completing the MultiHop-RAG × Phi-3.5-mini Ladder
 
-Cập nhật lần cuối: 2026-11-19 15:45. C0 dừng ở 29,30 USD trên workspace cũ (đúng ngưỡng đặt trước). Người nhận dùng **workspace Modal của mình** cho phần sinh còn lại.
-Đọc theo thứ tự: file này → [PROTOCOL.md](PROTOCOL.md) (đăng ký trước, không sửa) → [DEVIATIONS.md](DEVIATIONS.md)
-→ [../../reproduce/mhr_phi/RUNBOOK.md](../../reproduce/mhr_phi/RUNBOOK.md) (lệnh chi tiết từng bậc).
+Last updated: 2026-11-19 15:45. C0 paused at 29.30 USD on the previous workspace (at the pre-set cap). The recipient uses **their own Modal workspace** for the remaining generation.
+Read in order: this file → [PROTOCOL.md](PROTOCOL.md) (pre-registered, do not edit) → [DEVIATIONS.md](DEVIATIONS.md)
+→ [../../reproduce/mhr_phi/RUNBOOK.md](../../reproduce/mhr_phi/RUNBOOK.md) (step-by-step commands).
 
-## 1. Thí nghiệm là gì
+## 1. Experiment Overview
 
-Ladder ablation trên MultiHop-RAG (2.156 câu test × 3 seed sinh 101/202/303, dev 400 câu seed 101):
-**C0 → +ST → +F → +CE → +set**. Bản Qwen2.5-3B đã xong (bảng: `review/mhr_set_20261117/BANG_SO_SANH.txt`;
-chỉ +F được xác nhận). Đợt này lặp lại cho **Phi-3.5-mini-instruct**, làm như bản `phi_ropefix` của Hùng:
-Phi tự dựng index, tự phân tích từ khoá, tự sinh đáp án; F/CE/set fit lại trên pool dev của Phi theo đúng quy tắc
-đã đăng ký cho Qwen. Giám khảo: **gemini-3.5-flash-lite**, 3 lượt/đáp án (không đổi).
+Additive ablation ladder on MultiHop-RAG (2,156 test questions × 3 generation seeds 101/202/303; 400 dev questions seed 101):
+**C0 → +ST → +F → +CE → +set**. The Qwen2.5-3B ladder is complete (table: `review/mhr_set_20261117/BANG_SO_SANH.txt`;
+only +F confirmed per-seed). This run replicates the ladder for **Phi-3.5-mini-instruct**, following the `phi_ropefix` setup:
+Phi builds its own index, parses its own keywords, and generates its own answers; F/CE/set are re-fitted on Phi's dev pool under the exact same rules registered for Qwen. Judge: **gemini-3.5-flash-lite**, 3 passes per answer (unchanged).
 
-Quy tắc quyết định mỗi bậc: bậc mới hơn bậc trước **ở cả 3 seed** và McNemar chính xác **p < 0.05 ở mỗi seed**.
-So sánh Phi với Qwen chỉ mô tả.
+Per-rung decision rule: the new rung must beat the previous rung **on all 3 seeds** with exact McNemar **p < 0.05 on every seed**.
+Cross-SLM comparison (Phi vs Qwen) is descriptive only.
 
-## 2. Trạng thái lúc bàn giao
+## 2. Status at Handoff
 
-| Bước | Trạng thái |
+| Step | Status |
 |---|---|
-| Server Phi (`reproduce/modal_slm_phi.py`, ROPE_FIX, A100-80GB) | đã kiểm (vLLM 0.11.0, short_factor = long_factor trong log) |
-| Index Phi `MultiHop-RAG-phi-ropefix609/` | ✅ qua cổng I: 3/1656 chunk rỗng (0,2%) — [GATE_I.json](GATE_I.json) |
+| Phi server (`reproduce/modal_slm_phi.py`, ROPE_FIX, A100-80GB) | Verified (vLLM 0.11.0, `short_factor = long_factor` in logs) |
+| Phi index `MultiHop-RAG-phi-ropefix609/` | ✅ Passed Gate I: 3/1,656 empty chunks (0.2%) — [GATE_I.json](GATE_I.json) |
 | C0 dev s101 | ✅ |
 | C0 test s101 | ✅ |
-| C0 test s202 | từ khoá ✅, ngữ cảnh ✅ (mhr-0315 `early_exit`), đáp án ✅ đủ 2.156 trên đĩa — lần `c0 execute` tới chỉ hoàn tất biên nhận, không sinh thêm |
-| C0 test s303 | chưa |
-| +ST, +F, +CE, +set (Phi) | chưa |
-| Chấm (Gemini) | chưa chấm gì cho Phi |
+| C0 test s202 | Keywords ✅, contexts ✅ (`mhr-0315` `early_exit`), all 2,156 answers on disk ✅ — next `c0 execute` only finalises receipts |
+| C0 test s303 | Pending |
+| +ST, +F, +CE, +set (Phi) | Pending |
+| Judging (Gemini) | Not yet started for Phi |
 
-Lệnh `c0 execute` **tự nối tiếp**: bỏ qua cohort đã xong, sinh tiếp phần còn thiếu trong `answers.jsonl`.
+`c0 execute` is **resumable**: completed cohorts are skipped and missing rows in `answers.jsonl` are generated.
 
-## 3. Cài đặt trên máy mới
+## 3. Setup on a New Machine
 
-1. Clone repo, Python **3.13**; cài đúng phiên bản trong [ops/pip_freeze_minirag_venv.txt](ops/pip_freeze_minirag_venv.txt)
-   (quan trọng: torch 2.14.0, transformers 5.16.1, sentence-transformers 6.0.1, json_repair 0.63.4, modal 1.6.2,
-   scikit-learn 1.9.0). Chạy mọi lệnh từ gốc repo, `PYTHONUTF8=1`.
-2. Cần có trong repo (nhánh này đã kèm): `MultiHop-RAG-phi-ropefix609/` (index Phi), `dataset/MultiHop-RAG/`,
-   `data-gym-cache/` (cache tiktoken). Phía Qwen mà thang Phi **bắt buộc** đọc: `review/mhr_st_20261112/source/`
-   (mã MiniRAG đóng băng, commit b640765), `review/mhr_st_20261112/inputs/{dev,test}.csv`, `review/mhr_st_20261112/embedding_cache.json`.
-   Chỉ test dùng: các cache từ khoá Qwen (`inputs/kw_dev_s101.jsonl`, `s*/kw_s*.jsonl`) và `archive_c0/`. Các thư mục Qwen
-   khác chỉ có bảng kết quả + PROTOCOL để đối chiếu (profile Phi chặn ghi vào mọi thư mục Qwen).
-3. File `.env` **của bạn** (không bao giờ commit): `MINIRAG_SLM_KEY=<token tự đặt>` và các key Gemini
-   `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, … (hoặc `GEMINI_API_KEYS` phân tách bằng dấu phẩy). Trỏ tới nó bằng
-   `MINIRAG_DOTENV=<đường dẫn tuyệt đối tới .env>`.
-4. Modal (workspace của bạn):
+1. Clone the repo, Python **3.13**; install exact versions in [ops/pip_freeze_minirag_venv.txt](ops/pip_freeze_minirag_venv.txt)
+   (notably: torch 2.14.0, transformers 5.16.1, sentence-transformers 6.0.1, json_repair 0.63.4, modal 1.6.2,
+   scikit-learn 1.9.0). Run all commands from the repo root with `PYTHONUTF8=1`.
+2. Required in repo (already included on this branch): `MultiHop-RAG-phi-ropefix609/` (Phi index), `dataset/MultiHop-RAG/`,
+   `data-gym-cache/` (tiktoken cache). Qwen files that the Phi ladder **must** read: `review/mhr_st_20261112/source/`
+   (frozen MiniRAG code, commit b640765), `review/mhr_st_20261112/inputs/{dev,test}.csv`, `review/mhr_st_20261112/embedding_cache.json`.
+   Used by tests only: Qwen keyword caches (`inputs/kw_dev_s101.jsonl`, `s*/kw_s*.jsonl`) and `archive_c0/`. Other Qwen
+   directories contain result tables and protocols for reference (the Phi profile blocks writes to all Qwen directories).
+3. Your local `.env` (never commit): `MINIRAG_SLM_KEY=<your-token>` and Gemini keys
+   `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, … (or comma-separated `GEMINI_API_KEYS`). Point to it with
+   `MINIRAG_DOTENV=<absolute-path-to-.env>`.
+4. Modal (your workspace):
    ```
-   modal token new --profile <ten>
-   modal secret create minirag-slm-key MINIRAG_SLM_KEY=<cùng token như trong .env>
-   MODAL_PROFILE=<ten> MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy reproduce/modal_slm_phi.py
+   modal token new --profile <name>
+   modal secret create minirag-slm-key MINIRAG_SLM_KEY=<same-token-as-.env>
+   MODAL_PROFILE=<name> MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy reproduce/modal_slm_phi.py
    ```
-   Không sửa `modal_slm_phi.py`. `MODAL_IMAGE_BUILDER_VERSION=2025.06` giữ image giống bản đã dùng.
-   URL sẽ là `https://<workspace>--minirag-slm-phi-ropefix-serve.us-east.modal.run`.
-5. Kiểm server trước khi chạy (cold start ~1–2 phút):
-   `GET /version` → `{"version":"0.11.0"}`; `GET /v1/models` có `microsoft/Phi-3.5-mini-instruct` và `minirag-slm`;
-   `modal app logs minirag-slm-phi-ropefix` có `hf_overrides` với `short_factor` bắt đầu bằng `1.08` (= long_factor).
-6. **Ghi vào [DEVIATIONS.md](DEVIATIONS.md)** (mục "Modal workspace / credit log"): giờ chuyển, tên workspace mới,
-   kết quả kiểm server. Đây là bắt buộc để báo cáo minh bạch.
+   Do not edit `modal_slm_phi.py`. `MODAL_IMAGE_BUILDER_VERSION=2025.06` preserves the exact container image.
+   The endpoint URL will be `https://<workspace>--minirag-slm-phi-ropefix-serve.us-east.modal.run`.
+5. Verify the server before running (cold start ~1–2 min):
+   `GET /version` → `{"version":"0.11.0"}`; `GET /v1/models` lists `microsoft/Phi-3.5-mini-instruct` and `minirag-slm`;
+   `modal app logs minirag-slm-phi-ropefix` shows `hf_overrides` with `short_factor` starting with `1.08` (= `long_factor`).
+6. **Log in [DEVIATIONS.md](DEVIATIONS.md)** (under "Modal workspace / credit log"): switch timestamp, new workspace name,
+   and serving check result. Required for transparent reporting.
 
-## 4. Chạy
+## 4. Running
 
 ```
-set MINIRAG_DOTENV=<.env của bạn>
+set MINIRAG_DOTENV=<your-.env>
 set PHI_SLM_URL=https://<workspace>--minirag-slm-phi-ropefix-serve.us-east.modal.run
 python -B -m reproduce.mhr_phi.launch reproduce.mhr_phi.c0 execute
 ```
-Hoặc dùng watchdog (tự chạy lại khi chết, giữ máy không ngủ, dừng khi chi phí tháng chạm `CostStop`):
-`powershell -File review/mhr_phi_20261118/ops/watchdog_phi_c0.ps1 -Py <python> -Profile <ten> -PhiUrl <url> -DotEnv <.env>`.
+Or use the watchdog (auto-restarts on crash, prevents sleep, stops when monthly spend hits `CostStop`):
+`powershell -File review/mhr_phi_20261118/ops/watchdog_phi_c0.ps1 -Py <python> -Profile <name> -PhiUrl <url> -DotEnv <.env>`.
 
-Sau C0: làm theo RUNBOOK.md lần lượt **+ST → +F → +CE → +set**, mọi lệnh qua `reproduce.mhr_phi.launch`.
-Mỗi bậc học (F, CE, set) có **bước A trên dev và đóng băng trước** khi dựng ngữ cảnh test; không đảo thứ tự.
-Bước CE cần chấm cross-encoder trên GPU Modal A10G (`reproduce/mhr_ce/scores.py`, ~1 USD).
+After C0: follow `RUNBOOK.md` in order **+ST → +F → +CE → +set**, running every command via `reproduce.mhr_phi.launch`.
+Each learned rung (F, CE, set) runs **step A on dev and freezes parameters before** building test contexts; do not reorder.
+The CE step scores candidates on a Modal A10G GPU (`reproduce/mhr_ce/scores.py`, ~1 USD).
 
-Chi phí tham khảo (A100-80GB 2,50 USD/giờ): C0 mỗi seed test ~2–2,5 USD; phần còn lại của ladder ~15 USD.
-Ladder Qwen mất ~3 ngày, phần lớn là thời gian chấm Gemini (~1.650 lượt/giờ).
+Reference costs (A100-80GB at 2.50 USD/hr): C0 ~2–2.5 USD per test seed; remaining ladder ~15 USD.
+The Qwen ladder took ~3 days, dominated by Gemini judging (~1,650 calls/hr).
 
-## 5. Quy tắc phải giữ (để còn là thí nghiệm hợp lệ)
+## 5. Rules to Preserve Experiment Validity
 
-- **Không sửa** PROTOCOL.md, mã đóng băng, kết quả Qwen. Mọi thay đổi/ sự cố → thêm mục có ngày vào DEVIATIONS.md,
-  **trước** khi xem con số liên quan.
-- Ba sửa đổi đã ghi trong DEVIATIONS.md đang áp dụng tự động qua profile: trình đọc JSONL tách theo "
-" (`reproduce/mhr_phi/jsonl.py`); (a) câu có trả lời từ khoá làm MiniRAG sập → `early_exit` + `fail_response`
-  (`reproduce/mhr_phi/kwguard.py`); (b) lượt chấm vẫn `parse_failed` sau 5 vòng → `unparsed`, tính là sai.
-- Không hỏi lại SLM để "sửa" một câu xấu; không đổi seed, prompt, ngân sách 4000 token, judge.
-- Laptop: cắm sạc, **không gập nắp** (Modern Standby làm treo tiến trình; watchdog chỉ giữ máy thức khi mở nắp).
+- **Do not edit** `PROTOCOL.md`, frozen source code, or Qwen results. Log any change or incident with a date in `DEVIATIONS.md`
+  **before** inspecting the affected numbers.
+- Three amendments logged in `DEVIATIONS.md` are applied automatically by the profile: `\n`-only JSONL reader
+  (`reproduce/mhr_phi/jsonl.py`); (a) keyword-parse failure guard → `early_exit` + `fail_response`
+  (`reproduce/mhr_phi/kwguard.py`); (b) judge pass still `parse_failed` after 5 rounds → `unparsed` (counted as non-accurate).
+- Never re-query the SLM to "fix" a bad answer; never alter seeds, prompts, the 4,000-token budget, or the judge.
+- Laptop: keep plugged in and **do not close the lid** (Modern Standby suspends processes; the watchdog keeps the machine awake only while open).
 
-## 6. Không đẩy lên git
+## 6. Do Not Push to Git
 
-Các thư mục `snapshot/` (bản sao index cho từng worker, ~160 MB mỗi cái, tự tạo lại khi thiếu), `answer_work/`,
-`_offline_test/`, log `*.out.log`/`*.err.log`. Gợi ý thêm vào `.git/info/exclude`:
+Worker index copies `snapshot/` (~160 MB each, auto-recreated when missing), `answer_work/`, `_offline_test/`, and raw `*.out.log`/`*.err.log` logs. Suggested `.git/info/exclude` entries:
 ```
 review/mhr_phi_20261118/**/snapshot/
 review/mhr_phi_20261118/**/answer_work/
@@ -96,8 +94,8 @@ review/**/*.out.log
 review/**/*.err.log
 ```
 
-## 7. Khi xong
+## 7. Upon Completion
 
-Bảng cuối nằm ở `review/mhr_phi_20261118/set/BANG_SO_SANH.txt` (+ `RESULTS.json`), cùng định dạng bảng Qwen.
-Báo lại: bảng 5 bậc, quyết định từng bậc theo quy tắc 3 seed, các kiểm tra phụ (metric không qua judge, độ trôi judge,
-Fleiss κ), số câu `early_exit`/`unparsed`, chi phí Modal theo giai đoạn, mọi mục mới trong DEVIATIONS.md.
+The final table is written to `review/mhr_phi_20261118/set/BANG_SO_SANH.txt` (+ `RESULTS.json`) in the same format as Qwen.
+Report: the 5-rung table, per-rung decisions under the 3-seed rule, secondary checks (judge-free metric, judge drift,
+Fleiss κ), `early_exit`/`unparsed` counts, Modal spend by stage, and any new entries in `DEVIATIONS.md`.

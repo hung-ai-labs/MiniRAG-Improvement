@@ -1,41 +1,41 @@
-# Bản thảo tiếng Anh cho Journal of Intelligent Information Systems (Springer)
+# English Manuscript for Journal of Intelligent Information Systems (Springer)
 
-Template: Springer Nature LaTeX template, bản tháng 12/2024 (`sn-jnl.cls`, style `sn-basic` đánh số, đúng yêu cầu JIIS), tải từ trang LaTeX author support mà trang hướng dẫn nộp bài của JIIS trỏ tới.
-Thư mục phẳng, không có thư mục con (JIIS yêu cầu vậy khi nộp mã nguồn LaTeX).
+Template: Springer Nature LaTeX template, December 2024 release (`sn-jnl.cls`, numbered `sn-basic` bibliography style, per JIIS guidelines), downloaded from the LaTeX author support page linked in the JIIS submission instructions.
+Flat directory layout with no subdirectories (required by JIIS for LaTeX source submission).
 
-## Biên dịch
+## Building
 
 ```bash
 cd report
-python scripts/make_journal_stats.py    # kiểm định ghép cặp -> generated/journal_stats.json (~1 phút)
-python scripts/make_journal_tables.py   # bảng + macro số liệu -> report/*.tex
-pdflatex Fig1.tex && pdftops -eps Fig1.pdf Fig1.eps   # hình 1, chữ Helvetica
-pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex   # hoặc: latexmk -pdf main.tex
-python scripts/flatten_journal.py       # gói nộp bài -> report/submission/ (1 file .tex phẳng)
+python scripts/make_journal_stats.py    # paired tests -> generated/journal_stats.json (~1 min)
+python scripts/make_journal_tables.py   # tables + number macros -> report/*.tex
+pdflatex Fig1.tex && pdftops -eps Fig1.pdf Fig1.eps   # Figure 1, Helvetica font
+pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex   # or: latexmk -pdf main.tex
+python scripts/flatten_journal.py       # submission bundle -> report/submission/ (single flat .tex)
 ```
 
-Không sửa tay `numbers.tex` và `tab_*.tex`. Mọi số trong bài lấy từ các file này, trừ các số ghi ở sổ bằng chứng bên dưới.
+Do not hand-edit `numbers.tex` or `tab_*.tex`. All numbers in the paper come from these files, except those listed in the evidence log below.
 
-## Sổ bằng chứng (tóm tắt)
+## Evidence Log (Summary)
 
-Điều kiện chung: tập ngoài dev (LiHua-World 435 câu, MultiHop-RAG 2.156 câu), cùng chỉ mục, ngân sách 4.000 token và giám khảo trong từng cột, 3 lượt sinh.
-Kiểm định: bootstrap ghép cặp 10.000 lần và hoán vị đổi dấu 10.000 lần trên điểm từng câu (trung bình 3 lượt), Holm trên 4 thiết lập.
-Các kiểm định gộp này được làm sau khi có kết quả, nên mức cao nhất là A-kp.
+Common conditions: held-out sets (LiHua-World 435 questions, MultiHop-RAG 2,156 questions), same index, 4,000-token source budget and judge within each column, 3 generation runs.
+Tests: 10,000 paired bootstrap resamples and 10,000 sign-flip permutations on per-question scores (averaged over 3 runs), Holm-adjusted across the 4 settings.
+Because these pooled tests were specified after the runs, the highest evidence level is A-kp (exploratory/post-hoc).
 
-| Khẳng định | Số | Mức | Cách viết trong bài |
+| Claim | Numbers | Level | Wording in Paper |
 |---|---|---|---|
-| MiniRAG-ES hơn MiniRAG tái lập (C0→SET) | +7,07 đến +13,13 pp, mọi KTC > 0, p_H < 0,001 | A-kp | "improves … (all Holm-adjusted p < 0.001)" |
-| ST (C1) | +1,00 đến +5,72 pp, p_H ≤ 0,004 cả 4 thiết lập | A-kp | "improves accuracy in all four settings" |
-| F (C2) | 3/4 thiết lập có ý nghĩa; LiHua/Qwen +3,09 [−0,31; 6,49] | A-kp / C | "not confirmed there" cho LiHua/Qwen |
-| CE | không thiết lập nào có ý nghĩa sau Holm | D | "cannot attribute a gain to the cross-encoder" |
-| SET (C3) | chỉ MHR/Phi +2,83 [1,67; 3,99]; còn lại không phân biệt được | A-kp / D | "depends on the generator and the dataset" |
-| Số bài MiniRAG gốc (BM25, RAPTOR, HippoRAGv2, GraphRAG, LightRAG, MiniRAG) | Bảng 1 bản ACL 2026 (2026.acl-long.1721, tr. 37126), giám khảo GPT-4o; đã đối chiếu tự động 24 ô với PDF | G | khối (a) bảng 1, in nghiêng, không tô đậm, không tính hiệu số |
-| 93,7% / 47,3% đoạn chứa đáp án | dev LiHua, Qwen (chẩn đoán) | chẩn đoán | nêu là chẩn đoán trên câu dev |
-| Bằng chứng trong nguồn, token, theo loại câu, độ ổn định và kiểm tra chéo giám khảo | `generated/selection_evidence.tex`, `selection_by_type.tex`, `judge_agreement.tex`, `cross_judge.tex`; số Phi lấy từ `sections/full_mhr.tex` | mô tả | không kiểm định |
+| MiniRAG-ES outperforms reproduced MiniRAG (C0→SET) | +7.07 to +13.13 pp, all CIs > 0, p_H < 0.001 | A-kp | "improves … (all Holm-adjusted p < 0.001)" |
+| ST (C1) | +1.00 to +5.72 pp, p_H ≤ 0.004 in all 4 settings | A-kp | "improves accuracy in all four settings" |
+| F (C2) | Significant in 3/4 settings; LiHua/Qwen +3.09 [−0.31, +6.49] | A-kp / C | "not confirmed there" for LiHua/Qwen |
+| CE | No setting significant after Holm | D | "cannot attribute a gain to the cross-encoder" |
+| SET (C3) | Only MHR/Phi +2.83 [+1.67, +3.99]; others indistinguishable from zero | A-kp / D | "depends on the generator and the dataset" |
+| Original MiniRAG paper numbers (BM25, RAPTOR, HippoRAGv2, GraphRAG, LightRAG, MiniRAG) | Table 1 of ACL 2026 camera-ready (2026.acl-long.1721, p. 37126), GPT-4o judge; all 24 cells verified against PDF | G | Table 1 block (a), italicised, unbolded, no differences computed |
+| 93.7% / 47.3% answer-bearing chunks | LiHua dev, Qwen (diagnostic) | diagnostic | Reported as diagnostic on dev questions |
+| Source evidence, tokens, question types, judge self-consistency & cross-judge | `generated/selection_evidence.tex`, `selection_by_type.tex`, `judge_agreement.tex`, `cross_judge.tex`; Phi numbers from verified results | descriptive | No hypothesis tests |
 
-## Còn phải bổ sung trước khi nộp
+## Remaining Items Before Submission
 
-- Họ tên, email, ORCID, đơn vị của tác giả (`[CHECK]` trong `main.tex`), lời cảm ơn, tài trợ, đóng góp từng tác giả.
-- Tuyên bố có dùng AI hỗ trợ soạn bài (JIIS yêu cầu khai trong Methods hoặc mục tương đương).
-- JIIS muốn hình ở dạng EPS/TIFF: hình 1 đang vẽ bằng TikZ trong `fig_overview.tex`, nếu ban biên tập yêu cầu thì xuất ra `Fig1.eps`.
-- Chưa có đối chứng NaiveRAG/BM25/RRF ở mức trả lời câu hỏi theo cùng giao thức (đã ghi ở mục 4.6).
+- Author names, emails, ORCID, affiliations (`[CHECK]` in `main.tex`), acknowledgements, funding, and author contributions.
+- AI-assisted writing disclosure (JIIS requires stating this in Methods or an equivalent section).
+- JIIS prefers figures in EPS/TIFF: Figure 1 is drawn with TikZ in `fig_overview.tex` and exported to `Fig1.eps` if requested by editors.
+- No controlled QA-level comparison with NaiveRAG/BM25/RRF under the same protocol yet (noted in Section 4.6).

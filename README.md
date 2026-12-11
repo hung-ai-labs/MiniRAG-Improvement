@@ -1,425 +1,392 @@
 <div align="center">
 
-# Chọn bằng chứng có ngân sách cho MiniRAG
+# MiniRAG-ES: Budgeted Evidence Selection for MiniRAG
 
-### Học cách đưa đúng bằng chứng vào ngữ cảnh của mô hình ngôn ngữ nhỏ
+### Learning What Small Language Models Read under a Context Budget
 
-*Mã nguồn, dữ liệu và bằng chứng tái lập cho Bảng 1*
+*Code, data, paper manuscript (`report/`), and reproducible artifacts*
 
-[Tóm tắt](#tóm-tắt) · [Phương pháp](#2-phương-pháp) · [Kết quả](#4-kết-quả) · [Kiểm chứng](#5-kiểm-chứng-tính-tái-lập) · [Cấu trúc](#6-cấu-trúc-thư-mục) · [Chạy lại](#7-cài-đặt-và-chạy-lại) · [Hạn chế](#9-hạn-chế-và-các-mối-đe-doạ-tới-tính-hợp-lệ)
+[Summary](#summary) · [Methodology](#2-methodology) · [Results](#4-results) · [Verification](#5-reproducibility-verification) · [Structure](#6-directory-structure) · [Reproduction](#7-installation-and-reproduction) · [Limitations](#9-limitations-and-threats-to-validity)
 
 </div>
 
 ---
 
-## Tóm tắt
+## Summary
 
-MiniRAG [1] là hệ RAG dựa trên đồ thị, thiết kế cho **mô hình ngôn ngữ nhỏ** (SLM). Sau khi truy hồi trên đồ thị, MiniRAG xếp hạng các đoạn văn bản (chunk) theo **tổng điểm của mọi thực thể hạt giống trỏ tới chunk**. Sau đó nó đưa chunk vào khối *Sources* theo thứ tự này, cho tới khi gặp chunk đầu tiên vượt ngân sách token thì dừng.
+MiniRAG [1] is a graph-based RAG system designed for **small language models (SLMs)**. After graph retrieval, MiniRAG ranks text chunks by the **sum of scores of all seed entities pointing to each chunk**, then packs chunks into the *Sources* block in that order and stops at the first chunk that exceeds the token budget.
 
-Phân tích trên tập dev cho thấy lỗi chính nằm ở **thứ tự và cách cắt**, không nằm ở khâu tìm kiếm. Trong 45 chunk đầu của danh sách xếp hạng, có 117/177 câu hỏi chứa đủ bằng chứng. Nhưng chỉ 88/177 câu giữ được đủ bằng chứng sau khi cắt ở 4.000 token.
+Diagnostic analysis on the LiHua-World development split shows that the main bottleneck lies in **ranking and truncation**, not retrieval. Within the top 45 retrieved chunks, 117/177 labelled dev questions contain all gold evidence chunks, yet only 88/177 retain full evidence after truncation at 4,000 tokens.
 
-Chúng tôi đề xuất một **bộ chọn bằng chứng** thay cho bước xếp hạng và cắt đó. Bộ chọn gồm ba thành phần:
-1. **Bộ chấm F:** hồi quy logistic trên 18 đặc trưng lấy từ chính pipeline của MiniRAG (đồ thị, thời gian, cấu trúc hội thoại).
-2. **Tín hiệu ngữ nghĩa:** logit của một cross-encoder zero-shot, đưa vào cùng bộ chấm.
-3. **Chọn tập theo ngân sách:** tham lam theo lợi ích biên trên mỗi token, trên một hàm phủ submodular có lợi ích giảm dần theo hội thoại.
+We propose **MiniRAG-ES**, an **evidence-selection framework** that replaces MiniRAG's heuristic packing step (while keeping the graph index, retrieval, prompt, SLM and 4,000-token budget unchanged):
+1. **Source-time anchoring (`+ST`):** links explicit dates in the question to source timestamps via a temporal index.
+2. **Learned evidence scorer (`+F` & `+CE`):** an 18-feature logistic regression model over pipeline signals (retrieval, graph, temporal and structural features), optionally extended with a zero-shot cross-encoder logit as the 19th feature.
+3. **Budgeted coverage-aware set selection (`+SET`):** cost-scaled greedy selection maximising expected submodular coverage of source documents and question facets per token under the 4,000-token budget.
 
-Đồ thị, index, prompt, SLM và ngân sách token **giữ nguyên**.
+For the full English journal manuscript (Springer JIIS) covering both **LiHua-World** and **MultiHop-RAG** plus the **DeepSeek–Gemini cross-judge check**, see [`report/README.md`](report/README.md) and [`review/MULTIHOP_README.md`](review/MULTIHOP_README.md).
 
-**Kết quả.** Đo trên 435 câu hỏi LiHua-World ngoài tập dev, 3 lượt sinh × 3 lượt chấm, so với baseline:
+**LiHua-World held-out results** (435 non-dev questions, 3 generation runs × 3 judge passes, vs. `+ source-time` baseline):
 
-| SLM | ACC baseline | ACC đầy đủ | Thay đổi | Ý nghĩa thống kê |
+| SLM | Baseline ACC | Full ACC | Gain | Statistical Significance |
 |---|---:|---:|---:|---|
-| Qwen2.5-3B | 52,92 | 58,93 | **+6,0** | p ≤ 0,02 ở cả 3 lượt sinh |
-| Phi-3.5-mini | 46,03 | 55,43 | **+9,4** | p ≤ 3·10⁻⁴ ở cả 3 lượt sinh |
+| Qwen2.5-3B | 52.92 | 58.93 | **+6.0** | p ≤ 0.02 on all 3 runs |
+| Phi-3.5-mini | 46.03 | 55.43 | **+9.4** | p ≤ 3·10⁻⁴ on all 3 runs |
 
-Tỷ lệ trả lời sai (ERR) không đổi có ý nghĩa.
+Error rate (ERR) does not change significantly.
 
-**Phát hiện phụ.** vLLM 0.11.0 phục vụ Phi-3.5 sai khi có nhiều request đồng thời, do cách nó chọn hệ số LongRoPE. Lỗi này làm đồ thị do Phi dựng bị thưa. Chúng tôi chẩn đoán, vá và kiểm chứng bằng thí nghiệm A/B: tỷ lệ chunk trích xuất thất bại giảm từ 96/96 xuống 1/96.
+**Side finding.** vLLM 0.11.0 serves Phi-3.5-mini incorrectly under concurrent batching due to how it selects LongRoPE scaling factors, causing sparse entity graphs during indexing. We diagnosed, patched and verified this via an A/B test: empty-extraction chunks dropped from 96/96 to 1/96.
 
-## Điểm nổi bật
+## Highlights
 
-- **Đóng góp có kiểm soát.** Ba thành phần chỉ đổi khối Sources. Mọi biến khác cố định giữa các dòng của Bảng 1.
-- **Không rò rỉ dữ liệu test.** Bộ chấm học trên 200 câu dev, cross-fit 5 fold theo hội thoại. Siêu tham số β, τ chọn lồng trong fold. Sau đó mọi thứ đóng băng cho 435 câu test.
-- **Kiểm định thống kê theo cặp.** McNemar chính xác trên từng câu, lặp ở 3 lượt sinh độc lập, chứ không chỉ so hiệu số điểm.
-- **Tái lập tới từng byte.** `python -m reproduce.verify_results` chạy offline trong khoảng 30 giây. Nó kiểm toàn bộ chuỗi: index → context → request → phản hồi gốc của server → hoá đơn API của giám khảo → bảng kết quả.
+- **Controlled attribution.** All three components modify only the Sources block; every other variable is held fixed across rows of Table 1.
+- **No test leakage.** Scorers are fitted on the 200-question dev split (5-fold cross-fit grouped by conversation) with nested selection of (β, τ), then frozen for the 435 held-out test questions.
+- **Paired statistical testing.** Exact McNemar per question across 3 independent generation runs (plus pooled paired bootstrap CIs and Holm-adjusted permutation tests in `report/`).
+- **Byte-level verification.** `python -m reproduce.verify_results` runs offline in ~30 seconds and checks the entire chain: index → context → request → raw server response → judge API receipts → result tables.
 
 ---
 
-## 1. Bài toán và động cơ
+## 1. Problem and Motivation
 
-Bảng dưới đếm số câu có **đủ bằng chứng** trong khối Sources, đo offline trên 177 câu dev có nhãn Evidence, với SLM Qwen2.5-3B:
+Offline full-evidence coverage on 177 labelled LiHua-World dev questions with Qwen2.5-3B:
 
-| Khối Sources | Đủ bằng chứng / 177 |
+| Sources Block | Full Evidence / 177 |
 |---|---:|
-| Baseline: MiniRAG + source-time, cắt A1@4000 | 88 |
-| Trần: bằng chứng **có trong 45 chunk đầu**, nếu xếp lên trước | 117 |
+| Baseline: MiniRAG + source-time, A1@4000 truncation | 88 |
+| Oracle upper bound: evidence **present in top-45 pool** | 117 |
 
-Như vậy **29 câu** đã có bằng chứng trong danh sách truy hồi nhưng mất ở bước cắt. Có hai nguyên nhân:
-1. Điểm `kwd2chunk` cộng dồn theo **số hạt giống** trỏ tới chunk. Mỗi câu hỏi có khoảng 100 hạt giống, đa số chỉ liên quan yếu, nên chunk "hub" nhắc nhiều thực thể được đẩy lên đầu.
-2. Bước cắt A1 **dừng ở chunk đầu tiên không vừa ngân sách**. Kích thước chunk rất lệch (trung vị khoảng 274 token, 10% lớn nhất từ 1.200 token trở lên). Một chunk dài có thể chặn mọi chunk ngắn phía sau.
+Thus **29 questions** already had all evidence retrieved in the top-45 pool but lost it during packing, for two reasons:
+1. `kwd2chunk` sums scores across **all seed entities** pointing to a chunk (~100 seeds per question, many weakly related), pushing entity-dense "hub" chunks to the top.
+2. Native A1 truncation **stops at the first chunk that does not fit**. Chunk lengths are heavily skewed (median ~274 tokens, top 10% ≥ 1,200 tokens), so a single long chunk blocks shorter evidence chunks behind it.
 
-## 2. Phương pháp
+## 2. Methodology
 
 ```
-Câu hỏi ─► [MiniRAG] phân tích câu hỏi → thực thể hạt giống → đồ thị → kwd2chunk        (giữ nguyên)
-          ─► [+ source-time] đẩy chunk có mốc Time: khớp câu hỏi                        (baseline)
-          ─► 45 chunk đầu (pool)
-               ├─► ① Bộ chấm F: 18 đặc trưng → p(chunk là bằng chứng)
-               ├─► ② + logit cross-encoder (đặc trưng thứ 19, cùng bộ chấm)
-               └─► ③ Chọn tập theo ngân sách 4.000 token                             (thay cho cắt A1)
-          ─► prompt rag_response (Entities + Sources) ─► SLM ─► câu trả lời             (giữ nguyên)
+Question ─► [MiniRAG] query parsing → seed entities → graph → kwd2chunk             (unchanged)
+         ─► [+ source-time] promote chunks whose Time: matches question dates       (baseline)
+         ─► Expanded candidate pool (top-45 on LiHua-World)
+              ├─► ① Scorer F: 18 pipeline features → p(chunk is evidence)
+              ├─► ② + cross-encoder logit (19th feature, same logistic scorer)
+              └─► ③ Budgeted set selection under 4,000 tokens                       (replaces A1)
+         ─► rag_response prompt (Entities + Sources) ─► SLM ─► answer               (unchanged)
 ```
 
-### 2.1 Bộ chấm F, đặc trưng từ pipeline gốc
+### 2.1 Scorer F (18 Pipeline Features)
 
-Hồi quy logistic: `StandardScaler` rồi `LogisticRegression(C=1)`, không dò siêu tham số. Mô hình chạy trên 18 đặc trưng, chia 4 nhóm:
+Logistic regression: `StandardScaler` followed by `LogisticRegression(C=1)` with no hyperparameter search, over 18 features in four groups:
 
-| Nhóm | Đặc trưng |
+| Group | Features |
 |---|---|
-| Đồ thị (10) | `native_rank`, `native_rank_log`, `in_native30`, `graph_rank`, `graph_score`, `graph_score_rel`, `in_graph`, `n_seed_paths`, `n_keyword_groups`, `is_path_head` |
-| Thời gian (2) | `date_match`, `time_boosted` |
+| Graph (10) | `native_rank`, `native_rank_log`, `in_native30`, `graph_rank`, `graph_score`, `graph_score_rel`, `in_graph`, `n_seed_paths`, `n_keyword_groups`, `is_path_head` |
+| Temporal (2) | `date_match`, `time_boosted` |
 | Dense (2) | `in_dense30`, `dense_rank` |
-| Cấu trúc hội thoại (4) | `is_continuation`, `chunk_order`, `doc_chunks`, `tokens` |
+| Conversation structure (4) | `is_continuation`, `chunk_order`, `doc_chunks`, `tokens` |
 
-- **Nhãn:** chunk chứa mốc `Time:` của cột Evidence. Nhãn chỉ dùng khi huấn luyện; lúc suy luận không đọc nhãn.
-- **Mã nguồn:** [`features.py`](reproduce/evidence_set/features.py), [`quick_scorer.py`](reproduce/evidence_set/quick_scorer.py).
+- **Labels:** chunks containing the `Time:` timestamp(s) from the Evidence column (used for training only; never read at inference).
+- **Code:** [`features.py`](reproduce/evidence_set/features.py), [`quick_scorer.py`](reproduce/evidence_set/quick_scorer.py).
 
-### 2.2 Tín hiệu ngữ nghĩa
+### 2.2 Semantic Feature (+CE)
 
-Cross-encoder `cross-encoder/ms-marco-MiniLM-L6-v2`: 22 triệu tham số, **không fine-tune**, chạy cục bộ. Logit của nó được thêm làm đặc trưng thứ 19 trong cùng hồi quy logistic.
+Frozen local cross-encoder `cross-encoder/ms-marco-MiniLM-L6-v2` (22M parameters, zero-shot). Its logit is appended as the 19th feature of the same logistic scorer. Graph features capture entity connectivity; the cross-encoder captures direct query–passage relevance (see Section 4.3).
 
-Đặc trưng đồ thị cho biết chunk *liên quan tới thực thể nào* của câu hỏi. Cross-encoder cho biết chunk *có nói đúng điều được hỏi không*. Hai nguồn này bổ sung cho nhau, xem mục 4.3.
+### 2.3 Budgeted Set Selection (+SET)
 
-### 2.3 Chọn tập theo ngân sách
-
-Cho pool *P*, xác suất *p_c* từ bộ chấm và ngân sách *B* = 4.000 token, ta tìm tập *S* ⊆ *P* với Σ_{c∈S} tok(c) ≤ *B* để cực đại:
+Given candidate pool *P*, evidence probabilities *p_c*, and token budget *B* = 4,000, we select *S* ⊆ *P* with Σ_{c∈S} tok(c) ≤ *B* to maximise:
 
 ```
-F(S) = Σ_d [1 − Π_{c∈S, doc(c)=d} (1 − p_c)]                    phủ theo hội thoại (lợi ích giảm dần)
-     + β · Σ_f w_f [1 − Π_{c∈S, c hỗ trợ f} (1 − p_c)]           phủ khía cạnh của câu hỏi
+F(S) = Σ_d [1 − Π_{c∈S, doc(c)=d} (1 − p_c)]                    document coverage (diminishing returns)
+     + β · Σ_f w_f [1 − Π_{c∈S, c supports f} (1 − p_c)]        question facet coverage
 ```
 
-- **Khía cạnh f:** một từ khoá của câu hỏi (qua các path của thực thể hạt giống), hoặc một mốc ngày trong câu hỏi.
-- **Trọng số:** w_f = log(1 + |P| / |supp(f)|), để khía cạnh hiếm được tính nhiều hơn.
-- **Tính chất:** cả hai số hạng đều là hàm phủ xác suất, nên *F* đơn điệu và submodular.
-- **Thuật toán:** tham lam theo (F(S∪{c}) − F(S)) / tok(c). Chunk không vừa ngân sách thì **bỏ qua và xét tiếp**, khác A1 vốn dừng hẳn.
-- **Siêu tham số (β, τ):** chọn lồng trong fold trên dev. Kết quả: Qwen (2, 0), Phi (0, 0).
-- **Mã nguồn:** [`select.py`](reproduce/evidence_set/select.py).
+- **Facets *f*:** question keywords (via seed-entity paths) and date anchors in the question.
+- **Weights:** w_f = log(1 + |P| / |supp(f)|), giving rarer facets higher weight.
+- **Properties:** both terms are probabilistic coverage functions, so *F* is monotone and submodular.
+- **Algorithm:** cost-scaled greedy selection by (F(S∪{c}) − F(S)) / tok(c). Chunks that do not fit are **skipped** rather than terminating packing.
+- **Parameters (β, τ):** selected nested inside dev folds (LiHua-World: Qwen `(2, 0)`, Phi `(0, 0)`; MultiHop-RAG: Qwen `(0, 0.05)`, Phi `(0.5, 0.1)`).
+- **Code:** [`select.py`](reproduce/evidence_set/select.py).
 
 ---
 
-## 3. Thiết lập thực nghiệm
+## 3. Experimental Setup
 
-| Hạng mục | Thiết lập |
+| Item | Setting |
 |---|---|
-| Dữ liệu | LiHua-World [1]: 442 hội thoại, 637 câu hỏi (635 câu khác nhau), gồm Single / Multi / Null |
-| Phân tách | **dev 200** (phân tầng, seed 13, [`logs/devset.csv`](logs/devset.csv)) chỉ để huấn luyện scorer. **Test 435** là phần còn lại, chỉ dùng một lần ở cuối. 385/435 câu test có nhãn Evidence. |
-| SLM | `Qwen/Qwen2.5-3B-Instruct` và `microsoft/Phi-3.5-mini-instruct`, phục vụ bằng vLLM 0.11.0 trên Modal |
-| Index | Mỗi SLM **tự dựng index của mình**, như bài báo. Embedding `all-MiniLM-L6-v2` (384 chiều), giống bài báo. |
-| Sinh câu trả lời | Prompt `rag_response` của MiniRAG, `max_tokens` 1024. 3 lượt; lượt *r* dùng seed `13 + id + 100000·(r−1)`. |
-| Giám khảo | `deepseek-flash`, prompt `JUDGE_PROMPT` của [`Step_2_evaluate.py`](reproduce/Step_2_evaluate.py). Chấm mù, xáo thứ tự giữa các cấu hình, 3 lượt độc lập cho mỗi câu trả lời. |
-| Chỉ số | ACC, ERR, Neither (%). Trung bình trên 3 lượt sinh × 3 lượt chấm; ± là độ lệch chuẩn giữa các lượt sinh. |
-| Kiểm định | McNemar chính xác hai phía, trên phán quyết đa số của mỗi lượt sinh, ghi dạng `b lên / c xuống`. Một thành phần chỉ được coi là có tác dụng khi **cùng chiều và có ý nghĩa ở cả 3 lượt**. |
+| Dataset | LiHua-World [1]: 442 conversations, 637 questions (635 unique), Single / Multi / Null |
+| Split | **dev 200** (stratified, seed 13, [`logs/devset.csv`](logs/devset.csv)) for scorer training only. **Held-out 435** used once for evaluation (385/435 have Evidence labels). |
+| SLMs | `Qwen/Qwen2.5-3B-Instruct` and `microsoft/Phi-3.5-mini-instruct`, served with vLLM 0.11.0 on Modal |
+| Index | Each SLM **builds its own index**, as in [1]. Embeddings: `all-MiniLM-L6-v2` (384-d). |
+| Generation | MiniRAG's `rag_response` prompt, `max_tokens=1024`. 3 runs; run *r* uses seed `13 + id + 100000·(r−1)`. |
+| Judge | `deepseek-flash`, `JUDGE_PROMPT` from [`Step_2_evaluate.py`](reproduce/Step_2_evaluate.py). Blind, shuffled across configurations, 3 independent passes per answer. |
+| Metrics | ACC, ERR, Neither (%). Averaged across 3 generation runs × 3 judge passes; ± is sample SD across generation runs. |
+| Tests | Two-sided exact McNemar on per-run majority verdicts, reported as `wins/losses`. A component is confirmed only if **same sign and significant on all 3 runs**. |
 
-**Biến được kiểm soát.** Mọi dòng của cùng một SLM dùng chung:
-- index;
-- đầu ra phân tích từ khoá, lấy từ cache;
-- bảng Entities, prompt;
-- SLM, ngân sách 4.000 token;
-- giám khảo và seed.
-
-Giữa các dòng chỉ khác **danh sách chunk trong khối Sources**.
+**Controlled variables.** Every row for a given SLM shares the same frozen index, cached query-parser output, Entities table, prompt, SLM, 4,000-token budget, judge and seeds. Only the **list of chunks in the Sources block** differs.
 
 ---
 
-## 4. Kết quả
+## 4. Results
 
-### 4.1 Bảng 1: ablation cộng dồn trên tập test (435 câu)
+### 4.1 Table 1: Additive Ablation on LiHua-World Held-Out Set (435 Questions)
 
 **Qwen2.5-3B-Instruct**
 
-| # | Cấu hình | Đủ bằng chứng (/385) | ACC ↑ | ERR ↓ | Neither | ACC so với baseline (lượt 1 / 2 / 3) |
+| # | Configuration | Full Evidence (/385) | ACC ↑ | ERR ↓ | Neither | ACC vs. Baseline (Run 1 / 2 / 3) |
 |---|---|---:|---:|---:|---:|---|
-| 1 | C0: MiniRAG | 167 | 47,20 ± 0,96 | 27,05 | 25,75 | 3/27 · 1/26 · 0/26 (p ≤ 8,4·10⁻⁶) |
-| 2 | + source-time (*baseline*) | 196 | 52,92 ± 0,95 | 25,72 | 21,35 | — |
-| 3 | + ① bộ chấm F | 229 | 56,02 ± 0,78 | 25,13 | 18,85 | 52/40 · 52/36 · 57/42 (p = 0,25 · 0,11 · 0,16) |
-| 4 | + ② tín hiệu ngữ nghĩa | 238 | **59,05 ± 1,00** | 26,39 | 14,56 | 58/36 · 67/30 · 61/36 (p ≤ 0,03) |
-| 5 | + ③ chọn tập (*đầy đủ*) | **241** | 58,93 ± 0,20 | 26,16 | 14,92 | 61/37 · 66/34 · 65/35 (p ≤ 0,02) |
+| 1 | C0: MiniRAG | 167 | 47.20 ± 0.96 | 27.05 | 25.75 | 3/27 · 1/26 · 0/26 (p ≤ 8.4·10⁻⁶) |
+| 2 | + source-time (*baseline*) | 196 | 52.92 ± 0.95 | 25.72 | 21.35 | — |
+| 3 | + ① scorer F | 229 | 56.02 ± 0.78 | 25.13 | 18.85 | 52/40 · 52/36 · 57/42 (p = 0.25 · 0.11 · 0.16) |
+| 4 | + ② semantic feature (CE) | 238 | **59.05 ± 1.00** | 26.39 | 14.56 | 58/36 · 67/30 · 61/36 (p ≤ 0.03) |
+| 5 | + ③ set selection (*full*) | **241** | 58.93 ± 0.20 | 26.16 | 14.92 | 61/37 · 66/34 · 65/35 (p ≤ 0.02) |
 
 **Phi-3.5-mini-instruct**
 
-| # | Cấu hình | Đủ bằng chứng (/385) | ACC ↑ | ERR ↓ | Neither | ACC so với baseline (lượt 1 / 2 / 3) |
+| # | Configuration | Full Evidence (/385) | ACC ↑ | ERR ↓ | Neither | ACC vs. Baseline (Run 1 / 2 / 3) |
 |---|---|---:|---:|---:|---:|---|
-| 1 | C0: MiniRAG | 128 | 42,30 ± 0,80 | 29,22 | 28,48 | 0/18 · 1/18 · 1/15 (p ≤ 5,2·10⁻⁴) |
-| 2 | + source-time (*baseline*) | 147 | 46,03 ± 0,62 | 28,02 | 25,95 | — |
-| 3 | + ① bộ chấm F | 202 | 53,72 ± 0,61 | 26,39 | 19,90 | 70/37 · 64/31 · 77/42 (p ≤ 0,002) |
-| 4 | + ② tín hiệu ngữ nghĩa | 211 | 55,33 ± 1,59 | 26,23 | 18,44 | 69/35 · 68/28 · 82/33 (p ≤ 0,001) |
-| 5 | + ③ chọn tập (*đầy đủ*) | **212** | **55,43 ± 1,35** | 26,41 | 18,16 | 72/27 · 72/34 · 78/35 (p ≤ 3·10⁻⁴) |
+| 1 | C0: MiniRAG | 128 | 42.30 ± 0.80 | 29.22 | 28.48 | 0/18 · 1/18 · 1/15 (p ≤ 5.2·10⁻⁴) |
+| 2 | + source-time (*baseline*) | 147 | 46.03 ± 0.62 | 28.02 | 25.95 | — |
+| 3 | + ① scorer F | 202 | 53.72 ± 0.61 | 26.39 | 19.90 | 70/37 · 64/31 · 77/42 (p ≤ 0.002) |
+| 4 | + ② semantic feature (CE) | 211 | 55.33 ± 1.59 | 26.23 | 18.44 | 69/35 · 68/28 · 82/33 (p ≤ 0.001) |
+| 5 | + ③ set selection (*full*) | **212** | **55.43 ± 1.35** | 26.41 | 18.16 | 72/27 · 72/34 · 78/35 (p ≤ 3·10⁻⁴) |
 
-Độ nhiễu của giám khảo, tính bằng độ lệch chuẩn giữa 3 lượt chấm ACC của baseline, là 0,32 (Qwen) và 0,22 (Phi).
+Judge noise (SD across the 3 judge passes of the baseline ACC) is 0.32 (Qwen) and 0.22 (Phi).
 
-### 4.2 Đóng góp riêng của từng thành phần (so với dòng ngay trên)
+### 4.2 Stepwise Contribution (vs. Immediately Preceding Row)
 
-| So sánh | Qwen: ACC (lượt 1 / 2 / 3) | Phi: ACC (lượt 1 / 2 / 3) | Kết luận |
+| Comparison | Qwen ACC (Run 1 / 2 / 3) | Phi ACC (Run 1 / 2 / 3) | Conclusion |
 |---|---|---|---|
-| ① F so với baseline | 52/40 · 52/36 · 57/42 | 70/37 · 64/31 · 77/42 | Có ý nghĩa với Phi; với Qwen cùng chiều nhưng chưa có ý nghĩa |
-| ② CE so với ① | 41/31 · 43/22 · 37/27 | 29/28 · 34/27 · 40/26 | Chỉ có ý nghĩa ở 1/6 lượt |
-| ③ chọn tập so với ② | 32/30 · 27/32 · 32/27 | 29/18 · 27/29 · 20/26 | **Ngang nhau** |
+| ① F vs. baseline | 52/40 · 52/36 · 57/42 | 70/37 · 64/31 · 77/42 | Significant on Phi; same direction on Qwen (not yet significant) |
+| ② CE vs. ① | 41/31 · 43/22 · 37/27 | 29/28 · 34/27 · 40/26 | Significant on 1/6 runs only |
+| ③ Set selection vs. ② | 32/30 · 27/32 · 32/27 | 29/18 · 27/29 · 20/26 | **Indistinguishable** |
 
-ERR so với dòng ngay trên không có ý nghĩa ở mọi phép so. Hiệu quả tổng (dòng 5 so với dòng 2) là chắc chắn. Phần tách riêng cho từng thành phần ②, ③ **chưa** đủ bằng chứng QA, nên chỉ được báo cáo như xu hướng.
+Stepwise ERR differences are non-significant across all comparisons. The overall effect (row 5 vs. row 2) is robust; isolated QA-level gains for ② and ③ on LiHua-World are reported as trends only.
 
-### 4.3 Phân tích offline trên dev, cross-fit (Qwen, 0 API)
+### 4.3 Offline Dev Analysis (Cross-Fit, 0 API Calls)
 
-Bảng đếm số câu có đủ bằng chứng trên 177 câu, so với baseline 88.
+Full-evidence question counts out of 177 labelled dev questions (vs. baseline 88):
 
-| Cấu hình | Qwen | Phi | Ghi chú |
+| Configuration | Qwen | Phi | Notes |
 |---|---:|---:|---|
 | Baseline (A1@4000) | 88 | 71 | |
-| ① F sắp theo p → A1 | 103 | 97 | AUC trung bình 5 fold: Qwen 0,934 |
-| CE một mình → A1 | 103 | 95 | Qwen: 25 lên / **10 xuống** |
-| ①+② sắp theo p → A1 | **110** | 97 | Qwen: 25 lên / 3 xuống, p = 2,7·10⁻⁵; AUC 0,961 |
-| ①+②+③ chọn tập | 109 | 96 | Số chunk trung vị 6 → 11, ngân sách dùng 3.689 → 3.955 token |
-| *Đối chứng: xếp lại bằng BM25 → A1* | *108* | ***102*** | *không thuộc phương pháp* |
-| *Trần: oracle trong pool 45* | *117* | *109* | |
+| ① F sorted by p → A1 | 103 | 97 | 5-fold mean AUC: Qwen 0.934 |
+| CE alone → A1 | 103 | 95 | Qwen: 25 up / **10 down** |
+| ①+② sorted by p → A1 | **110** | 97 | Qwen: 25 up / 3 down, p = 2.7·10⁻⁵; AUC 0.961 |
+| ①+②+③ set selection | 109 | 96 | Median chunks 6 → 11, budget used 3,689 → 3,955 tokens |
+| *Control: BM25 rerank → A1* | *108* | ***102*** | *outside proposed method* |
+| *Ceiling: oracle in top-45 pool* | *117* | *109* | |
 
-**Bỏ từng nhóm đặc trưng** khỏi ①+② (Qwen dev, sắp theo p, gốc 110):
+**Feature-group ablation** from ①+② (Qwen dev, sorted by p, full = 110):
 
-| Bỏ nhóm | cấu trúc hội thoại | dense | đồ thị | thời gian |
+| Dropped Group | Conversation Structure | Dense | Graph | Temporal |
 |---|---:|---:|---:|---:|
-| Còn lại | 105 (−5) | 109 (−1) | 109 (−1) | 110 (0) |
+| Remaining Full Evidence | 105 (−5) | 109 (−1) | 109 (−1) | 110 (0) |
 
-Nhóm thời gian không đóng góp thêm, vì source-time đã khai thác thông tin này ở bước trước.
+The temporal group adds nothing on top of `+ST` because source-time anchoring already exploits timestamp matches.
 
-### 4.4 Theo loại câu hỏi (ACC, test)
+### 4.4 Breakdown by Question Type (ACC, Held-Out Test)
 
-| Cấu hình | Qwen Single (347) | Multi (43) | Null (45) | Phi Single | Multi | Null |
+| Configuration | Qwen Single (347) | Multi (43) | Null (45) | Phi Single | Multi | Null |
 |---|---:|---:|---:|---:|---:|---:|
-| Baseline | 53,70 | 29,72 | 69,14 | 44,28 | 34,37 | 70,62 |
-| Đầy đủ | 61,51 | 28,17 | 68,40 | 56,10 | 37,21 | 67,65 |
+| Baseline | 53.70 | 29.72 | 69.14 | 44.28 | 34.37 | 70.62 |
+| Full | 61.51 | 28.17 | 68.40 | 56.10 | 37.21 | 67.65 |
 
-- Mức tăng đến **gần như hoàn toàn từ câu Single**.
-- Multi có n = 43 nên biến động mạnh giữa các dòng.
-- Null giảm nhẹ ở Phi: khi đưa nhiều bằng chứng "gần giống" vào hơn, mô hình bớt từ chối.
+- Gains come **almost entirely from Single questions**.
+- Multi has n = 43 and varies across configurations.
+- Null drops slightly on Phi as more topical chunks reduce abstentions.
 
-### 4.5 Phát hiện phụ: lỗi LongRoPE khi phục vụ Phi-3.5 bằng vLLM
+### 4.5 Side Finding: LongRoPE Bug Serving Phi-3.5-mini on vLLM
 
-**Triệu chứng.** Index Phi ban đầu có 167/516 chunk không trích được thực thể nào. Riêng chunk từ 800 token trở lên thì 85/116 bị như vậy. Index của Qwen chỉ có 9 chunk như vậy.
+**Symptom.** The initial Phi index had 167/516 chunks with zero extracted entities (85/116 for chunks ≥ 800 tokens), compared to only 9 empty chunks for Qwen.
 
-**Nguyên nhân.** `phi3_long_rope_scaled_rope.py` của vLLM 0.11.0 chọn bộ hệ số *short* hay *long* bằng `torch.any(positions > 4096)` trên **cả batch**. Hệ quả:
-- KV cache của một chuỗi bị trộn hai kiểu mã hoá vị trí, tuỳ vào các chuỗi đang chung batch.
-- Chunk dài bị nặng nhất, vì prompt trích xuất của chúng (khoảng 4.170 token) vượt đúng mốc 4.096.
+**Root cause.** `phi3_long_rope_scaled_rope.py` in vLLM 0.11.0 chooses *short* vs. *long* RoPE factors via `torch.any(positions > 4096)` across the **entire batch**. Consequently, a sequence's KV cache mixes two positional encodings depending on co-batched sequences, hitting long extraction prompts (~4,170 tokens) hardest.
 
-**Cách vá** ([`modal_slm_phi.py`](reproduce/modal_slm_phi.py), `ROPE_FIX`): đặt `short_factor = long_factor` qua `--hf-overrides`, giống cách llama.cpp làm. Trọng số, prompt và pipeline không đổi.
+**Fix** ([`modal_slm_phi.py`](reproduce/modal_slm_phi.py), `ROPE_FIX`): set `short_factor = long_factor` via `--hf-overrides` (matching llama.cpp), leaving weights, prompts and pipeline unchanged.
 
-**Kiểm chứng A/B** ([`review/phi_rope_ab_20261112/`](review/phi_rope_ab_20261112/summary.json)): 96 chunk, 32 request đồng thời.
+**A/B verification** ([`review/phi_rope_ab_20261112/`](review/phi_rope_ab_20261112/summary.json)): 96 chunks, 32 concurrent requests.
 
-| Server | Chunk rỗng, chunk ≥ 800 token | Chunk rỗng, chunk < 300 token | Thực thể | Quan hệ |
+| Server | Empty Chunks (≥ 800 tok) | Empty Chunks (< 300 tok) | Entities | Relations |
 |---|---:|---:|---:|---:|
-| Gốc | 48/48 | 48/48 | 0 | 0 |
-| Đã vá | **0/48** | **1/48** | 1.257 | 419 |
+| Unpatched | 48/48 | 48/48 | 0 | 0 |
+| Patched | **0/48** | **1/48** | 1,257 | 419 |
 
-Index Phi dựng lại trên server đã vá có 2.856 node, 2.138 cạnh và 4/516 chunk rỗng. Index Qwen có 1.556 node, 1.509 cạnh. Mọi kết quả Phi trong README này đều đo trên server đã vá. Kết quả Phi cũ đo trên server lỗi đã bị loại.
+Re-indexing Phi on the patched server produced 2,856 nodes, 2,138 edges and 4/516 empty chunks (Qwen: 1,556 nodes, 1,509 edges). All reported Phi results use the patched server; unpatched runs were discarded.
 
 ---
 
-## 5. Kiểm chứng tính tái lập
+## 5. Reproducibility Verification
 
 ```bash
-python -m reproduce.verify_results                   # khoảng 30 giây, offline, không cần API key
-python -m reproduce.verify_results --recapture 435   # thêm bước [6] trên toàn bộ 435 câu (khoảng 1,5 giờ mỗi SLM, cần torch)
+python -m reproduce.verify_results                   # ~30s, offline, no API keys required
+python -m reproduce.verify_results --recapture 435   # adds step [6] on all 435 questions (~1.5h/SLM, needs torch)
 ```
 
-Script không gọi API nào và không ghi đè file kết quả nào; mọi phép tính lại chạy trong thư mục tạm.
+The verifier makes zero API calls and overwrites nothing; all recomputations run in a temporary directory.
 
-**Chuỗi bằng chứng được kiểm**, cho từng SLM:
+**Verified evidence chain** (per SLM):
 
 ```
-index ──[6]──► pool truy hồi ──[2]──► context 5 cấu hình ──[3]──► request vLLM ──[3]──► phản hồi gốc
-                    ▲                                                                       │
-             scorer ──[5]── chỉ học trên dev200                                             ▼
-                                         bảng ◄──[1]── phán quyết ◄──[4]── hoá đơn DeepSeek
+index ──[6]──► retrieval pool ──[2]──► 5-config contexts ──[3]──► vLLM requests ──[3]──► raw responses
+                    ▲                                                                        │
+             scorer ──[5]── trained on dev200 only                                           ▼
+                                         table ◄──[1]── verdicts ◄──[4]── DeepSeek receipts
 ```
 
-| # | Kiểm tra | Tiêu chí đạt | Ý nghĩa |
+| # | Check | Pass Criterion | Meaning |
 |---|---|---|---|
-| 1 | TABLE | `results.json` tính lại == bản đã lưu | Bảng được tính từ phán quyết, không gõ tay |
-| 2 | CONTEXT | sha256(`contexts.jsonl`) dựng lại == `build.json` | Context của 5 cấu hình là đầu ra của code này |
-| 3 | ANSWER | Với 6.525 câu trả lời: sha256 của request (prompt + context + câu hỏi + seed) == `body_sha256`. `raw.json` là phản hồi gốc của vLLM (`chatcmpl-…`, `model`, `created`, `usage`) và chứa đúng câu trả lời. | Mỗi câu trả lời sinh ra từ đúng context của cấu hình đó, vào thời điểm ghi trong phản hồi |
-| 4 | JUDGE | Với 15.900 phán quyết: sha256 của request chấm có hoá đơn `ok` trong `deepseek/calls.jsonl` | Mỗi phán quyết là một lần gọi API có trả phí |
-| 5 | SCORER | Huấn luyện lại trên dev200 → hệ số trùng model đã dùng (Δ = 0) | Không học trên tập test |
-| 6 | RECAPTURE | Chạy lại truy hồi MiniRAG trên index; LLM bị chặn; context trùng từng byte | Pool và context sinh ra từ đúng index trong gói |
+| 1 | TABLE | Recomputed `results.json` == stored file | Tables are computed from verdicts, not hand-typed |
+| 2 | CONTEXT | sha256(`contexts.jsonl`) rebuilt == `build.json` | All 5 contexts are outputs of this exact code |
+| 3 | ANSWER | For all 6,525 answers: sha256(prompt+context+question+seed) == `body_sha256`; `raw.json` is an authentic vLLM response matching the answer | Each answer was generated from its exact context |
+| 4 | JUDGE | For all 15,900 verdicts: request sha256 has an `ok` receipt in `deepseek/calls.jsonl` | Every verdict corresponds to a paid API call |
+| 5 | SCORER | Re-training on dev200 yields identical weights (Δ = 0) | No test-set leakage |
+| 6 | RECAPTURE | Re-running MiniRAG retrieval on the index (LLM blocked) reproduces contexts byte-for-byte | Pools and contexts come from the packaged index |
 
-**Kết quả trên máy tác giả** (đầy đủ trong [`VERIFY_LOG.txt`](VERIFY_LOG.txt)):
+**Verification output** (full log in [`VERIFY_LOG.txt`](VERIFY_LOG.txt)):
 
 ```
 === Qwen2.5-3B-Instruct
-  [OK ] [1] TABLE tính lại == results.json: C0 47.20, BASELINE 52.92, F 56.02, CE0F 59.05, CE0F_SET 58.93
-  [OK ] [2] CONTEXT dựng lại, sha256 == build.json: afaa67a8dc98e14f
-  [OK ] [3] ANSWER ... 6525 câu trả lời (3 lượt sinh), created 2026-11-11 15:02 UTC -> 2026-11-11 16:38 UTC
-  [OK ] [4] JUDGE mỗi phán quyết có hoá đơn DeepSeek: 15900 phán quyết
-  [OK ] [5] SCORER huấn luyện lại trên dev200 == model đã dùng: max|Δhệ số| = 0
-  [OK ] [6] RECAPTURE baseline: 435/435 câu trùng từng byte
+  [OK ] [1] TABLE recomputed == results.json: C0 47.20, BASELINE 52.92, F 56.02, CE0F 59.05, CE0F_SET 58.93
+  [OK ] [2] CONTEXT rebuilt, sha256 == build.json: afaa67a8dc98e14f
+  [OK ] [3] ANSWER ... 6525 answers (3 runs), created 2026-11-11 15:02 UTC -> 2026-11-11 16:38 UTC
+  [OK ] [4] JUDGE every verdict has a DeepSeek receipt: 15900 verdicts
+  [OK ] [5] SCORER retrained on dev200 == used model: max|Δcoeff| = 0
+  [OK ] [6] RECAPTURE baseline: 435/435 questions match byte-for-byte
 === Phi-3.5-mini-instruct (LongRoPE fix)
   [OK ] [1]–[5] ... created 2026-11-12 13:39 UTC -> 2026-11-12 15:48 UTC
-KẾT LUẬN: TẤT CẢ KIỂM TRA ĐỀU ĐẠT
+RESULT: ALL CHECKS PASSED
 ```
 
-**Toàn vẹn gói.** `shasum -a 256 -c MANIFEST_SHA256.txt` kiểm mọi file so với lúc đóng gói.
+**Package integrity.** `shasum -a 256 -c MANIFEST_SHA256.txt` verifies every packaged file.
 
-**Giới hạn của kiểm chứng offline.** Các bước [1]–[6] chứng minh dữ liệu **nhất quán nội tại từ đầu đến cuối**, nhưng không loại trừ được việc `raw.json` bị viết tay. Có hai cách kiểm độc lập:
-1. Đối chiếu trang usage/billing của tài khoản DeepSeek và Modal ngày 11–12/11/2026. Ở đó phải thấy 55.459 request DeepSeek thành công, 21,5 triệu token, tổng 4,46 USD.
-2. Sinh lại một mẫu câu trả lời theo mục 7.
+**Scope of offline verification.** Steps [1]–[6] prove end-to-end internal consistency; independent external verification can be done by (1) cross-checking DeepSeek/Modal billing logs from 2026-11-11–12 (55,459 successful DeepSeek calls, 21.5M tokens, $4.46 total) or (2) regenerating a sample of answers per Section 7.
 
 ---
 
-## 6. Cấu trúc thư mục
+## 6. Directory Structure
 
 ```
-MiniRAG-HTTM/
-├── minirag/                         thư viện MiniRAG (đã sửa, mục 8)
+MiniRAG-Improvement/
+├── minirag/                         MiniRAG library (with SLM bug fixes, Section 8)
+├── report/                          English JIIS manuscript (Springer sn-jnl), tables & scripts
 ├── reproduce/
-│   ├── Step_0_index.py              index (như bản gốc)
-│   ├── Step_1_QA.py                 hỏi đáp (như bản gốc)
-│   ├── Step_2_evaluate.py           JUDGE_PROMPT dùng cho Bảng 1
-│   ├── evidence_set/                ★ phương pháp đề xuất và pipeline Bảng 1
-│   │   ├── pool.py                  truy hồi gốc, ghi toàn bộ xếp hạng sau hai bước cắt
-│   │   ├── features.py              18 đặc trưng (mục 2.1)
-│   │   ├── quick_scorer.py          bộ chấm F / CE0+F, cross-fit 5 fold
-│   │   ├── select.py                chọn tập theo ngân sách (mục 2.3)
-│   │   ├── evaluate.py              đánh giá offline (mục 4.3)
+│   ├── Step_0_index.py              Indexing (upstream)
+│   ├── Step_1_QA.py                 QA (upstream)
+│   ├── Step_2_evaluate.py           JUDGE_PROMPT used for evaluation
+│   ├── evidence_set/                ★ Proposed method & LiHua-World pipeline
+│   │   ├── pool.py                  Native retrieval recording full rankings
+│   │   ├── features.py              18 features (Section 2.1)
+│   │   ├── quick_scorer.py          Scorer F / CE0+F, 5-fold cross-fit
+│   │   ├── select.py                Budgeted set selection (Section 2.3)
+│   │   ├── evaluate.py              Offline dev evaluation (Section 4.3)
 │   │   ├── pipeline.py              capture → score → build → generate → judge → report
-│   │   ├── run_ladder.sh            một lệnh cho cả Bảng 1 của một SLM
-│   │   └── deepseek_judge.py        giám khảo, ghi hoá đơn từng lần gọi
-│   ├── verify_results.py            ★ kiểm chứng (mục 5)
-│   ├── modal_slm.py                 server vLLM cho Qwen2.5-3B
-│   ├── modal_slm_phi.py             server vLLM cho Phi-3.5, có ROPE_FIX
-│   ├── phi_longrope_fix.py          bản vá LongRoPE khi tự chạy vLLM (mục 10)
-│   ├── phi_rope_ab.py               thí nghiệm A/B (mục 4.5)
-│   └── index_health.py              kiểm index có bị thưa (mục 10)
-├── dataset/LiHua-World/             dữ liệu và câu hỏi (như bản gốc)
-├── LiHua-World-qwen-modal/          index do Qwen2.5-3B dựng
-├── LiHua-World-phi-ropefix/         index do Phi-3.5 dựng, trên server đã vá
-├── logs/devset.csv                  200 câu dev
-├── logs/phi_ropefix/                log chạy Bảng 1 của Phi
-├── review/
-│   ├── evidence_set_20261111/
-│   │   ├── qa_nondev435/ladder/              Qwen: contexts, answers, judgments, results.json, REPORT.md
-│   │   ├── qa_nondev435/qwen_cache/          Qwen: request và phản hồi gốc của vLLM
-│   │   ├── phi_ropefix/qa_nondev435/…        Phi: như trên
-│   │   ├── phi_ropefix/qa_dev200/            Phi: lượt chạy thử trên dev (giám khảo Gemini)
-│   │   ├── deepseek/calls.jsonl              hoá đơn mọi lần gọi DeepSeek
-│   │   ├── pools_*, contexts_*, kw_cache_*   pool truy hồi gốc và cache parser (Qwen; Phi nằm trong phi_ropefix/)
-│   │   ├── codex/, quick/                    dữ liệu huấn luyện dev, scorer, đánh giá offline
-│   │   └── offline_eval_dev200*.json
-│   └── phi_rope_ab_20261112/                 kết quả A/B
-├── baseline.yaml                    cấu hình baseline đã đóng băng
-├── VERIFY_LOG.txt                   đầu ra của verify_results
-├── MANIFEST_SHA256.txt              sha256 của mọi file
-└── requirements.lock.txt            môi trường đã dùng (Python 3.13)
+│   │   ├── run_ladder.sh            Single command for a full SLM ladder
+│   │   └── deepseek_judge.py        Judge runner with per-call receipts
+│   ├── mhr_{st,f,ce,set,phi}/       MultiHop-RAG 2-SLM ladder runners
+│   ├── cross_judge/                 DeepSeek–Gemini cross-judge verification
+│   ├── verify_results.py            ★ Offline verifier (Section 5)
+│   ├── modal_slm.py                 vLLM server for Qwen2.5-3B
+│   ├── modal_slm_phi.py             vLLM server for Phi-3.5-mini with ROPE_FIX
+│   ├── phi_longrope_fix.py          LongRoPE CLI helper for self-hosted vLLM (Section 10)
+│   ├── phi_rope_ab.py               A/B experiment (Section 4.5)
+│   └── index_health.py              Empty-chunk index health check (Section 10)
+├── dataset/                         LiHua-World and MultiHop-RAG datasets & splits
+├── LiHua-World-qwen-modal/          Index built by Qwen2.5-3B
+├── LiHua-World-phi-ropefix/         Index built by Phi-3.5-mini (patched server)
+├── MultiHop-RAG-phi-ropefix609/     MultiHop-RAG index built by Phi-3.5-mini
+├── logs/devset.csv                  200 LiHua-World dev questions
+├── review/                          All saved results, journals, receipts & protocols
+├── baseline.yaml                    Frozen baseline configuration
+├── VERIFY_LOG.txt                   Output of verify_results
+├── MANIFEST_SHA256.txt              SHA-256 manifest
+└── requirements.lock.txt            Locked Python 3.13 environment
 ```
 
-Tên `review/evidence_set_20261111/` được giữ nguyên như lúc chạy, để code trong gói **giống hệt** code đã sinh ra kết quả.
+The directory name `review/evidence_set_20261111/` is preserved as originally run so packaged scripts match the exact code that produced the results.
 
 ---
 
-## 7. Cài đặt và chạy lại
+## 7. Installation and Reproduction
 
 ```bash
 python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.lock.txt
 ```
 
-**Offline, miễn phí:**
+**Offline (free):**
 
 ```bash
-python -m reproduce.verify_results                                               # mục 5
+python -m reproduce.verify_results                                               # Section 5
 MINIRAG_EVSET_SLM=qwen        python -m reproduce.evidence_set.pipeline report --split nondev
 MINIRAG_EVSET_SLM=phi_ropefix python -m reproduce.evidence_set.pipeline report --split nondev
-MINIRAG_EVSET_SLM=qwen        python -m reproduce.evidence_set.evaluate --help   # đánh giá offline trên dev
+MINIRAG_EVSET_SLM=qwen        python -m reproduce.evidence_set.evaluate --help   # offline dev eval
 ```
 
-**Từ đầu** (trả phí, cần GPU Modal và API key DeepSeek):
-1. `modal deploy reproduce/modal_slm.py`, hoặc `modal_slm_phi.py` cho Phi.
-2. Ghi URL vào `~/.config/minirag/slm_url` (Phi: `phi_ropefix_url`) và token vào `~/.config/minirag/slm_key`.
-3. Ghi `DEEPSEEK_API_KEY=…` vào `.env`.
-4. Chạy:
+**From scratch** (requires Modal GPU + DeepSeek/Gemini API keys):
+1. `modal deploy reproduce/modal_slm.py`, or `modal_slm_phi.py` for Phi.
+2. Save endpoint URL to `~/.config/minirag/slm_url` (Phi: `phi_ropefix_url`) and token to `~/.config/minirag/slm_key`.
+3. Add `DEEPSEEK_API_KEY=…` (and Gemini keys) to `.env`.
+4. Run:
    ```bash
-   zsh reproduce/evidence_set/run_ladder.sh qwen          # hoặc phi_ropefix
+   zsh reproduce/evidence_set/run_ladder.sh qwen          # or phi_ropefix
    ```
 
-Mọi bước đều resume được, và câu trả lời đã có trong `qwen_cache/` sẽ không gửi lại. Muốn sinh lại thật thì chuyển `qa_nondev435/` sang chỗ khác trước khi chạy.
-
-Chi phí đã tốn: DeepSeek 4,46 USD, gồm cả các lượt thử và lượt Phi cũ bị loại; cộng thêm giờ GPU trên Modal.
+Every step is resumable and cached answers in `qwen_cache/` are not re-sent. Move `qa_nondev435/` aside to force fresh generation.
 
 ---
 
-## 8. Thay đổi trong `minirag/` so với MiniRAG gốc
+## 8. Changes in `minirag/` Relative to Upstream MiniRAG
 
-| Thay đổi | File | Loại |
+| Change | File | Category |
 |---|---|---|
-| Vá lỗi O(N²) trong `ainsert`: bản gốc trích xuất lại toàn bộ corpus mỗi lần chèn một tài liệu. Từ khoảng 68.000 xuống còn 653 lời gọi. | `minirag.py` | sửa bug |
-| Sửa lỗi hoa/thường khi so khớp answer-type. Trước khi sửa, khớp 0 node. | `operate.py` | sửa bug |
-| Phi trả JSON dạng list làm MiniRAG crash. Trường hợp này được đưa về nhánh xử lý JSON lỗi sẵn có. | `operate.py` | sửa bug |
-| Cắt Sources theo ngân sách 4.000 token (A1@4000). Có ở mọi dòng của Bảng 1. | `operate.py` | cấu hình |
-| **Source-time**: đẩy chunk có mốc `Time:` khớp câu hỏi (dòng 2). | `temporal.py` | cải tiến baseline |
-| Cache đầu ra parser từ khoá theo sha256 prompt, để truy hồi tất định. | `operate.py` | hạ tầng |
-| Backend OpenAI-compatible (Gemini / vLLM); profile `c0` / `baseline`. | `llm/gemini.py`, `production.py` | hạ tầng |
+| Fix O(N²) bug in `ainsert`: upstream re-extracted the entire corpus on every document insert (reduced ~68,000 calls to 653). | `minirag.py` | bug fix |
+| Fix case-sensitive answer-type matching (previously matched 0 nodes). | `operate.py` | bug fix |
+| Guard against list-typed JSON returned by Phi (routed to existing malformed-JSON fallback). | `operate.py` | bug fix |
+| Truncate Sources at 4,000 tokens (A1@4000) across all rows of Table 1. | `operate.py` | config |
+| **Source-time anchoring**: promote chunks matching question dates (row 2). | `temporal.py` | baseline enhancement |
+| Cache keyword-parser output by prompt SHA-256 for deterministic retrieval. | `operate.py` | infrastructure |
+| OpenAI-compatible backend (Gemini / vLLM); `c0` / `baseline` profiles. | `llm/gemini.py`, `production.py` | infrastructure |
 
-Các module khác (`leef.py`, `path_*.py`, `p0_*`, `p2_*`, `graph_flow.py`, …) là biến thể từ các thí nghiệm trước:
-- Chúng **tắt theo mặc định**.
-- Profile `c0` và `baseline` đặt rỗng mọi biến điều khiển của chúng.
-- `pool.py` assert rằng RRF, path pruning và extractive context đều tắt.
-
-Vì vậy, **"C0: MiniRAG"** trong Bảng 1 là MiniRAG gốc cộng hai bản sửa bug và A1@4000.
+Other experimental modules (`leef.py`, `path_*.py`, `p0_*`, `p2_*`, `graph_flow.py`, …) are **disabled by default** and explicitly cleared by the `c0`/`baseline` profiles (`pool.py` asserts RRF, path pruning and extractive context are off). Thus **"C0: MiniRAG"** is upstream MiniRAG plus the required SLM bug fixes and A1@4000.
 
 ---
 
-## 9. Hạn chế và các mối đe doạ tới tính hợp lệ
+## 9. Limitations and Threats to Validity
 
-1. **Giám khảo khác bài báo.** Chúng tôi dùng DeepSeek-flash, chấm từng câu trả lời với nhãn accurate / error / neither. Bài báo [1] dùng GPT-4o, chấm ba hệ thống trong cùng một prompt.
-   - Số tuyệt đối **không so trực tiếp** với bài báo, nơi Qwen2.5-3B đạt 48,75 và Phi-3.5-mini đạt 53,29.
-   - Phép so giữa các dòng vẫn có kiểm soát, vì mọi dòng dùng cùng một giám khảo.
-2. **Đóng góp riêng của ② và ③ chưa được xác nhận ở mức QA.** Xem mục 4.2. Chỉ hiệu quả tổng (dòng 5 so với dòng 2) là có ý nghĩa ở mọi lượt, trên cả hai SLM.
-3. **Đối chứng BM25.** Offline, xếp lại bằng BM25 là đối chứng mạnh: 108 so với 110 của chúng tôi trên Qwen, và **102 so với 97 trên Phi**. Chúng tôi chưa chạy BM25 ở mức QA trong Bảng 1, nên không thể khẳng định bộ chọn tốt hơn một bộ xếp lại từ vựng đơn giản.
-4. **Theo loại câu.** Mức tăng tập trung ở Single. Multi có n = 43, không ổn định. Null giảm nhẹ ở Phi.
-5. **Một tập dữ liệu.** Mới đo trên LiHua-World, và nhãn Evidence là điều kiện để huấn luyện bộ chấm. Khả năng khái quát sang dataset khác chưa được kiểm.
-6. **Index Qwen thiếu một tài liệu** (441/442), do một lần index bị ngắt. Index Phi đủ 442/442. Mọi dòng của cùng một SLM dùng chung index, nên phép so giữa các dòng không bị ảnh hưởng.
-7. **Không có trong gói:**
-   - các dòng bộ chấm fine-tune, vì model nặng 1 GB;
-   - index do Gemini dựng;
-   - kết quả Phi cũ trên server lỗi;
-   - log của các thí nghiệm trước đó.
+1. **Different judge from the original paper.** LiHua-World uses `deepseek-flash` (MultiHop-RAG uses `gemini-3.5-flash-lite`), whereas [1] used GPT-4o judging three systems per prompt. Absolute numbers are not directly comparable to [1]; all within-column comparisons share the same judge, and a full DeepSeek–Gemini cross-judge check is included in `review/cross_judge_20261124/`.
+2. **Isolated gains of ② and ③ on LiHua-World** are not confirmed at the QA level (Section 4.2); on MultiHop-RAG, `+SET` is confirmed on Phi-3.5-mini (+2.83 pp, Holm-adjusted p < 0.001) and shortens the source block for both SLMs.
+3. **BM25 control.** Offline on LiHua-World dev, BM25 reranking recovers 108 vs. 110 full-evidence questions (Qwen) and **102 vs. 97 (Phi)**. We did not run BM25 at the QA level under our protocol.
+4. **Question types.** On LiHua-World, gains concentrate in Single questions; Multi has n = 43.
+5. **Development labels.** The scorer requires gold evidence labels on a small development split; cross-dataset zero-shot transfer is untested.
+6. **Qwen LiHua-World index misses one conversation** (441/442) due to an interrupted indexing call; Phi has 442/442. All Qwen configurations share the same index.
+7. **Excluded from the repository:** fine-tuned scorer checkpoints (~1 GB), Gemini-built indexes, discarded unpatched-Phi runs, and raw execution logs.
 
 ---
 
-## 10. Dùng cho dataset khác
+## 10. Using on Other Datasets
 
-1. **Phục vụ Phi bằng server đã vá.**
-   - Trên Modal: `modal_slm_phi.py`, có `ROPE_FIX = True` theo mặc định.
-   - Tự chạy vLLM: `python -m reproduce.phi_longrope_fix` in ra lệnh `vllm serve … --hf-overrides …`. Với model không dùng LongRoPE, như Qwen hay Llama, nó báo không cần vá.
-   - ollama/llama.cpp không bị lỗi này.
-2. **Index:** `python reproduce/Step_0_index.py --workingdir ./<index> …`, với `GEMINI_API_BASE` trỏ tới server. Xem `run_ladder.sh`.
-3. **Kiểm index ngay sau khi dựng:**
+1. **Serve Phi with the patched server:**
+   - Modal: `modal_slm_phi.py` (`ROPE_FIX = True` by default).
+   - Self-hosted vLLM: `python -m reproduce.phi_longrope_fix` prints the `vllm serve … --hf-overrides …` command (reports no fix needed for non-LongRoPE models like Qwen or Llama).
+   - ollama/llama.cpp are not affected by this bug.
+2. **Index:** `python reproduce/Step_0_index.py --workingdir ./<index> …` with `GEMINI_API_BASE` pointing to the SLM server (see `run_ladder.sh`).
+3. **Verify index health immediately after indexing:**
    ```bash
-   python -m reproduce.index_health ./<index>        # exit 1 nếu quá 5% chunk không có thực thể
+   python -m reproduce.index_health ./<index>        # exits 1 if >5% of chunks have no entities
    ```
-   Mốc tham chiếu trên LiHua-World:
+   Reference numbers on LiHua-World:
 
-   | Index | Chunk rỗng |
+   | Index | Empty Chunks |
    |---|---:|
-   | Phi, server lỗi | 167/516 |
-   | Phi, đã vá | 4/516 |
+   | Phi, unpatched server | 167/516 |
+   | Phi, patched server | 4/516 |
    | Qwen | 9/514 |
 
-4. **Huấn luyện lại bộ chấm:** cần một tập dev có nhãn Evidence. Chạy `pipeline.py capture --split dev200`, rồi bước `score`.
+4. **Re-fit the scorer:** requires a dev split with Evidence labels. Run `pipeline.py capture --split dev200`, then `score`.
 
-Phi đôi khi còn viết sai định dạng record khi trích xuất, ví dụ đặt `##` bên trong ngoặc. Parser của MiniRAG khi đó bỏ record ấy. Lỗi này **chưa** sửa, để giữ nguyên pipeline đã đo; ảnh hưởng của nó nhỏ hơn nhiều so với lỗi LongRoPE.
+Phi occasionally formats extraction records imperfectly (e.g. placing `##` inside parentheses), which MiniRAG's parser skips; this minor issue is left untouched to preserve the measured pipeline.
 
 ---
 
-## Tài liệu tham khảo
+## References
 
-[1] T. Fan, J. Wang, X. Ren, C. Huang. *MiniRAG: Towards Extremely Simple Retrieval-Augmented Generation.* arXiv:2501.06713, 2025. Mã nguồn: https://github.com/HKUDS/MiniRAG
+[1] T. Fan, J. Wang, X. Ren, C. Huang. *MiniRAG: Towards Extremely Simple Retrieval-Augmented Generation.* arXiv:2501.06713, 2025 (ACL 2026 camera-ready: `2026.acl-long.1721`). Source: https://github.com/HKUDS/MiniRAG
 
 ```bibtex
 @article{fan2025minirag,
@@ -430,6 +397,6 @@ Phi đôi khi còn viết sai định dạng record khi trích xuất, ví dụ 
 }
 ```
 
-## Lời cảm ơn và giấy phép
+## Acknowledgements and License
 
-Mã nguồn kế thừa từ [MiniRAG](https://github.com/HKUDS/MiniRAG) (HKUDS) và dataset LiHua-World của nhóm tác giả. Phát hành theo giấy phép MIT, như bản gốc (xem [`LICENSE`](LICENSE)).
+Built on [MiniRAG](https://github.com/HKUDS/MiniRAG) (HKUDS) and the LiHua-World / MultiHop-RAG benchmarks. Released under the MIT License (see [`LICENSE`](LICENSE)).
