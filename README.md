@@ -25,14 +25,17 @@ We propose **MiniRAG-ES**, an **evidence-selection framework** that replaces Min
 
 For the full English journal manuscript (Springer JIIS) covering both **LiHua-World** and **MultiHop-RAG** plus the **DeepSeek–Gemini cross-judge check**, see [`report/README.md`](report/README.md) and [`review/MULTIHOP_README.md`](review/MULTIHOP_README.md).
 
-**LiHua-World held-out results** (435 non-dev questions, 3 generation runs × 3 judge passes, vs. `+ source-time` baseline):
+**Main held-out results across both benchmarks and both SLMs** (mean ± SD across 3 generation runs, same frozen index, 4,000-token budget and judge within each column; all C0 → +SET gains have Holm-adjusted **p < 0.001**):
 
-| SLM | Baseline ACC | Full ACC | Gain | Statistical Significance |
-|---|---:|---:|---:|---|
-| Qwen2.5-3B | 52.92 | 58.93 | **+6.0** | p ≤ 0.02 on all 3 runs |
-| Phi-3.5-mini | 46.03 | 55.43 | **+9.4** | p ≤ 3·10⁻⁴ on all 3 runs |
+| Benchmark (Held-Out) | SLM | MiniRAG† (C0) ACC / ERR | MiniRAG-ES (+SET) ACC / ERR | Δ ACC (95% CI) |
+|---|---|---:|---:|---|
+| **LiHua-World** (n = 435, `deepseek-flash`) | Phi-3.5-mini | 42.30 / 29.22 | **55.43** / **26.41** | **+13.13 pp** [+9.12, +17.32] |
+| **LiHua-World** (n = 435, `deepseek-flash`) | Qwen2.5-3B | 47.20 / 27.05 | **58.93** / **26.16** | **+11.72 pp** [+7.64, +15.79] |
+| **MultiHop-RAG** (n = 2,156, `gemini-3.5-flash-lite`) | Phi-3.5-mini | 57.56 / 20.90 | **65.69** / **20.19** | **+8.13 pp** [+6.73, +9.49] |
+| **MultiHop-RAG** (n = 2,156, `gemini-3.5-flash-lite`) | Qwen2.5-3B | 57.90 / 29.70 | **64.97** / **26.90** | **+7.07 pp** [+5.57, +8.60] |
 
-Error rate (ERR) does not change significantly.
+- **Full question sets** (out-of-fold dev + held-out; Appendix A of [`report/main.tex`](report/main.tex)): LiHua-World (635 qs.) rises from 42.78 → 54.94% (Phi) and 46.84 → 59.58% (Qwen); MultiHop-RAG (2,556 qs.) rises from 57.60 → **65.41%** (Phi) and 57.41 → **64.79%** (Qwen).
+- **Judge reliability & cross-judge check** ([`review/cross_judge_20261124/RESULTS.json`](review/cross_judge_20261124/RESULTS.json)): 3-pass self-consistency Fleiss' κ = 0.88–0.92; swapping `deepseek-flash` and `gemini-3.5-flash-lite` on Qwen2.5-3B (+CE and +SET, 7,815 + 36,297 calls) yields **90.60%** agreement (Cohen's **κ = 0.828**) on LiHua-World and **84.10%** (**κ = 0.709**) on MultiHop-RAG.
 
 **Side finding.** vLLM 0.11.0 serves Phi-3.5-mini incorrectly under concurrent batching due to how it selects LongRoPE scaling factors, causing sparse entity graphs during indexing. We diagnosed, patched and verified this via an A/B test: empty-extraction chunks dropped from 96/96 to 1/96.
 
@@ -312,10 +315,19 @@ pip install -r requirements.lock.txt
 **Offline (free):**
 
 ```bash
-python -m reproduce.verify_results                                               # Section 5
+# Recompute all JIIS paper statistics & LaTeX tables (Tables 1-8 & Appendix A)
+cd report
+python scripts/make_journal_stats.py      # paired bootstrap CIs + Holm permutation tests (~1-8 min)
+python scripts/make_journal_tables.py     # regenerates report/tab_*.tex & report/numbers.tex
+cd ..
+
+# Verify the LiHua-World evidence chain end-to-end (Section 5)
+python -m reproduce.verify_results
 MINIRAG_EVSET_SLM=qwen        python -m reproduce.evidence_set.pipeline report --split nondev
 MINIRAG_EVSET_SLM=phi_ropefix python -m reproduce.evidence_set.pipeline report --split nondev
-MINIRAG_EVSET_SLM=qwen        python -m reproduce.evidence_set.evaluate --help   # offline dev eval
+
+# Re-run cross-judge analysis offline
+python -B -m reproduce.cross_judge.analyze
 ```
 
 **From scratch** (requires Modal GPU + DeepSeek/Gemini API keys):
