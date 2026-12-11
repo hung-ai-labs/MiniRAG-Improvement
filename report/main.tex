@@ -229,7 +229,7 @@ the chunk with the largest expected gain per thousand tokens among those that st
 
 \paragraph{Implementation details.} We use two SLMs from different families, Qwen2.5-3B-Instruct~\cite{qwen2024qwen25} and Phi-3.5-mini-instruct~\cite{abdin2024phi3}. Each SLM builds its own index and performs all model calls of its pipeline (entity extraction, query parsing and answering). Within each dataset--SLM pair, every configuration uses the same frozen index, the same cached query parsing, MiniRAG's answer prompt and the budget $B=4{,}000$ source tokens. Embeddings are \texttt{all-MiniLM-L6-v2}~\cite{reimers2019sbert,wang2020minilm} (384 dimensions), as in MiniRAG. The SLMs are served with vLLM~0.11.0~\cite{kwon2023vllm} (32,768-token window) on an NVIDIA A10G (Qwen) or A100-80GB (Phi) GPU. Qwen uses its default generation configuration (temperature 0.7, top-$p$ 0.8, top-$k$ 20); Phi has none, so vLLM defaults apply (temperature 1.0, top-$p$ 1.0). For Phi-3.5-mini we apply a positional-encoding override that avoids a LongRoPE scaling error of this vLLM version on long prompts. Each configuration is generated three times (three runs on LiHua-World; seeds 101, 202 and 303 on MultiHop-RAG). The development splits have 200 LiHua-World and 400 MultiHop-RAG questions. The pool rule of Section~\ref{sec:c2} gives $m'=45$ on LiHua-World (computed with Qwen2.5-3B and kept unchanged for Phi-3.5-mini), and on MultiHop-RAG the whole list for Qwen2.5-3B and $m'=120$ for Phi-3.5-mini. The selection rule of Section~\ref{sec:infer} gives $(\beta,\tau)=(2,0)$ for Qwen2.5-3B and $(0,0)$ for Phi-3.5-mini on LiHua-World, and $(0,0.05)$ for Qwen2.5-3B and $(0.5,0.1)$ for Phi-3.5-mini on MultiHop-RAG. The reproduced MiniRAG (C0) is MiniRAG's released code with the fixes that the SLM setting requires (quadratic re-extraction during indexing, case-sensitive answer-type matching, and a guard for malformed JSON from Phi) and the same 4,000-token budget.
 
-\paragraph{Use of large language models.} In line with the journal's policy, we state that language models are used in three roles in this study: the two SLMs above are the systems under evaluation, \texttt{deepseek-flash} and \texttt{gemini-3.5-flash-lite} serve as automatic judges (described below), and [CHECK: state whether and how generative AI tools assisted in drafting or editing this manuscript, e.g. ``Claude (Anthropic) was used to draft and revise the text; all content was checked by the authors, who take full responsibility for it'']. No language model is an author of this work.
+\paragraph{Use of large language models.} In line with the journal's policy, we state that language models are used in three roles in this study: the two SLMs above are the systems under evaluation, \texttt{deepseek-flash} and \texttt{gemini-3.5-flash-lite} serve as automatic judges (described below), and generative AI tools were used to assist with English copy-editing and LaTeX formatting; all scientific content, experiments and results were verified by the authors, who take full responsibility for the manuscript. No language model is an author of this work.
 
 \paragraph{Evaluation metrics.} Following MiniRAG~\cite{fan2026minirag}, an LLM judge labels each answer as \emph{accurate} (conveys the gold answer), \emph{error} (asserts something that contradicts it without hedging) or \emph{neither} (abstains or is off-topic); for null questions an abstention is the correct answer. We report accuracy (acc, share of \emph{accurate}, higher is better) and error rate (err, share of \emph{error}, lower is better); the rest are \emph{neither}. Every question is in the denominator, including unparsable judge replies. On LiHua-World, \texttt{deepseek-flash} judges each answer three times and the labels are averaged; on MultiHop-RAG, \texttt{gemini-3.5-flash-lite} judges three times and the majority label is used. The judge prompt is given in Appendix~\ref{app:prompts}. Scores are averaged over the three generation runs; we report the sample standard deviation across runs. For retrieval we report, on labelled questions, the recall of gold evidence in the sources block and the share of questions whose evidence is fully contained in it.
 
@@ -337,18 +337,18 @@ MiniRAG-ES has clear weaknesses. Its scorer is fitted on evidence labels of deve
 \backmatter
 
 \bmhead{Acknowledgements}
-[CHECK: acknowledgements, e.g. supervisor and computing support, or remove this heading.]
+The authors thank Hoang Manh Cuong (Faculty of Information Technology, Posts and Telecommunications Institute of Technology) for his guidance and helpful feedback throughout this study.
 
 \section*{Declarations}
 
 \begin{itemize}
-\item \textbf{Funding:} [CHECK] The authors did not receive support from any organization for the submitted work.
+\item \textbf{Funding:} The authors did not receive support from any organization for the submitted work.
 \item \textbf{Competing interests:} The authors have no competing interests to declare that are relevant to the content of this article.
 \item \textbf{Ethics approval and consent to participate:} Not applicable. The study uses only public benchmark datasets and involves no human participants.
 \item \textbf{Consent for publication:} Not applicable.
 \item \textbf{Data availability:} LiHua-World and MultiHop-RAG are publicly available from their original authors~\cite{fan2026minirag,tang2024multihop}. Development/held-out splits, generated answers, judge labels and per-question results are available in the project repository.
 \item \textbf{Code availability:} Code and evaluation scripts are available at \url{https://github.com/hung-ai-labs/MiniRAG-Improvement}.
-\item \textbf{Author contribution:} [CHECK: describe each author's contribution, e.g. with the CRediT taxonomy.]
+\item \textbf{Author contribution:} All authors contributed equally to the study conception, implementation, evaluation and manuscript preparation, and read and approved the final manuscript.
 \item \textbf{Use of large language models:} See Section~\ref{sec:setting}, paragraph ``Use of large language models''.
 \end{itemize}
 
