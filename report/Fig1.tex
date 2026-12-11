@@ -1,0 +1,14 @@
+% Standalone source of Fig. 1 (compiled to Fig1.eps / Fig1.pdf). Helvetica lettering as required by the journal.
+\documentclass[border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{sansmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\begin{document}
+\sansmath
+\fontsize{8.5}{10}\selectfont
+\let\footnotesize\relax
+\input{fig_overview}
+\end{document}

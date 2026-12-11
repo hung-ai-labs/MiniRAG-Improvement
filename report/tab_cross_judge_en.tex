@@ -1,0 +1,20 @@
+% ACC and agreement in percent. Deltas in percentage points.
+% n is the CE/SET matched question count. Agreement uses all complete answer instances.
+% Valid requires a three-class majority from both judges. Cohen's kappa uses the same rows.
+\begingroup\small\setlength{\tabcolsep}{2pt}\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrcrrr@{}}\toprule
+ & & \multicolumn{3}{c}{DeepSeek ACC} & \multicolumn{3}{c}{Gemini ACC} & & \multicolumn{3}{c}{Inter-judge}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){10-12}
+Run & $n$ & CE & SET & $\Delta$ & CE & SET & $\Delta$ & Same sign & Valid & All & $\kappa$\\
+\midrule\multicolumn{12}{l}{\textbf{LiHua-World}}\\
+1 & 435 & 58.08 & 58.77 & +0.69 & 61.84 & 60.77 & -1.07 & No & 91.57 & 91.15 & 0.846\\
+2 & 435 & 60.08 & 59.16 & -0.92 & 63.75 & 63.45 & -0.31 & Yes & 89.72 & 89.31 & 0.809\\
+3 & 435 & 59.00 & 58.85 & -0.15 & 61.30 & 61.00 & -0.31 & Yes & 90.50 & 89.77 & 0.827\\
+\multicolumn{9}{l}{Pooled agreement} & 90.60 & 90.08 & 0.828\\
+\midrule\multicolumn{12}{l}{\textbf{MultiHop-RAG}}\\
+101 & 2156 & 55.38 & 55.57 & +0.19 & 65.31 & 65.49 & +0.19 & Yes & 83.84 & 83.37 & 0.704\\
+202 & 2156 & 53.94 & 53.71 & -0.23 & 64.70 & 64.47 & -0.23 & Yes & 83.82 & 83.35 & 0.705\\
+303 & 2156 & 55.43 & 54.96 & -0.46 & 64.10 & 64.94 & +0.83 & No & 84.64 & 84.11 & 0.719\\
+\multicolumn{9}{l}{Pooled agreement} & 84.10 & 83.61 & 0.709\\
+\bottomrule\end{tabular*}
+\endgroup

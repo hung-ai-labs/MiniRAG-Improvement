@@ -1,0 +1,15 @@
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{LiHua-World (635)} & \multicolumn{4}{c}{MultiHop-RAG (2{,}556)}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+& \multicolumn{2}{c}{Phi-3.5-mini} & \multicolumn{2}{c}{Qwen2.5-3B} & \multicolumn{2}{c}{Phi-3.5-mini} & \multicolumn{2}{c}{Qwen2.5-3B}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Config. & acc & err & acc & err & acc & err & acc & err\\
+\midrule
+MiniRAG$^{\dagger}$ (C0) & 42.78 & 29.68 & 46.84 & 28.21 & 57.60 & 20.85 & 57.41 & 29.80\\
++ ST & 46.60 & 28.17 & 52.84 & 26.32 & 59.09 & 21.02 & 58.26 & 29.80\\
++ F & 55.50 & 24.95 & 56.08 & 26.04 & 62.65 & 21.75 & 63.82 & 28.01\\
++ CE & 55.73 & 26.18 & 59.34 & 26.81 & 62.96 & 22.64 & 64.31 & 27.93\\
++ SET & 54.94 & 25.53 & 59.58 & 26.26 & 65.41 & 20.20 & 64.79 & 27.09\\
+\bottomrule
+\end{tabular*}

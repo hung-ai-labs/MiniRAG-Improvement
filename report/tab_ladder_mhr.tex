@@ -1,0 +1,13 @@
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{Phi-3.5-mini-instruct} & \multicolumn{2}{c}{Qwen2.5-3B-Instruct}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Configuration & acc (\%)$\uparrow$ & err (\%)$\downarrow$ & acc (\%)$\uparrow$ & err (\%)$\downarrow$\\
+\midrule
+MiniRAG$^{\dagger}$ (C0) & 57.56\,{\footnotesize$\pm$2.15} & \underline{20.90}\,{\footnotesize$\pm$0.69} & 57.90\,{\footnotesize$\pm$0.26} & 29.70\,{\footnotesize$\pm$1.08}\\
++ ST & 59.11\,{\footnotesize$\pm$1.64} & 21.07\,{\footnotesize$\pm$0.63} & 58.91\,{\footnotesize$\pm$0.64} & 29.50\,{\footnotesize$\pm$1.35}\\
++ F & 62.76\,{\footnotesize$\pm$0.53} & 21.89\,{\footnotesize$\pm$0.53} & 63.81\,{\footnotesize$\pm$1.03} & 28.11\,{\footnotesize$\pm$1.05}\\
++ CE & \underline{62.86}\,{\footnotesize$\pm$0.11} & 22.68\,{\footnotesize$\pm$0.90} & \underline{64.70}\,{\footnotesize$\pm$0.60} & \underline{27.61}\,{\footnotesize$\pm$1.34}\\
++ SET (MiniRAG-ES) & \textbf{65.69}\,{\footnotesize$\pm$1.09} & \textbf{20.19}\,{\footnotesize$\pm$0.59} & \textbf{64.97}\,{\footnotesize$\pm$0.51} & \textbf{26.90}\,{\footnotesize$\pm$1.17}\\
+\bottomrule
+\end{tabular*}

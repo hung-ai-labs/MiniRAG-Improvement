@@ -1,0 +1,43 @@
+% Method overview (inference). Grey = unchanged MiniRAG; coloured = contributions C1-C3.
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=2.2mm]},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=3pt},
+  orig/.style={box, fill=black!6, draw=black!45},
+  c1/.style={box, fill=orange!14, draw=orange!70!black, very thick},
+  c2/.style={box, fill=teal!12, draw=teal!70!black, very thick},
+  c3/.style={box, fill=blue!10, draw=blue!60!black, very thick},
+  io/.style={box, fill=white, draw=black!60, dashed},
+  tag/.style={font=\footnotesize\bfseries, inner sep=1pt}
+]
+% Row 1: original MiniRAG retrieval
+\node[io] (q) at (0.9,0) {Question $q$};
+\node[orig, text width=25mm] (kw) at (3.6,0) {Query parsing by\\the SLM (entities,\\answer type)};
+\node[orig, text width=27mm] (ret) at (6.9,0) {Heterogeneous graph\\(entities + chunks)\\+ dense retrieval};
+\node[orig, text width=22mm] (pool) at (10.2,0) {Expanded\\candidate pool\\$P(q)$};
+\draw[->] (q) -- (kw);
+\draw[->] (kw) -- (ret);
+\draw[->] (ret) -- (pool);
+
+% Row 2: contributions
+\node[c1, text width=27mm] (st) at (0.9,-2.35) {Source-time anchoring\\date anchors $A(q)$ $\rightarrow$\\time-matched chunks};
+\node[c2, text width=31mm] (sc) at (5.3,-2.35) {Learned evidence scorer\\18 retrieval, graph and\\time features (+ CE logit)\\$\rightarrow$ evidence prob.\ $p_c$};
+\node[c3, text width=29mm] (set) at (9.7,-2.35) {Budgeted set selection\\coverage gain per\\1k tokens, stop at $\tau$};
+\node[tag, text=orange!70!black, anchor=south west] at (st.north west) {C1};
+\node[tag, text=teal!70!black, anchor=south west] at (sc.north west) {C2};
+\node[tag, text=blue!60!black, anchor=south west] at (set.north west) {C3};
+
+\draw[->, orange!70!black, thick] (q.south) -- (q.south |- st.north);
+\draw[->, black!60] (pool.south) -- ++(0,-0.45) -| (sc.north);
+\draw[->, orange!70!black, thick] (st.east) -- node[above, font=\footnotesize, align=center]{date\\match} (sc.west);
+\draw[->, teal!70!black, thick] (sc.east) -- node[above, font=\footnotesize]{$p_c$} (set.west);
+\draw[->, orange!70!black, thick, dashed] (st.south) -- ++(0,-0.55) -| node[pos=0.25, below, font=\footnotesize]{date facets} ([xshift=-6mm]set.south);
+
+% Row 3: generation
+\node[box, fill=white, draw=black!70, text width=29mm] (src) at (9.7,-4.75) {Sources block\\\mbox{$L(S)\le B$} (4,000 tokens)};
+\node[orig, text width=22mm] (gen) at (5.3,-4.75) {SLM generator\\(Qwen2.5-3B /\\Phi-3.5-mini)};
+\node[io] (ans) at (0.9,-4.75) {Answer};
+\draw[->, blue!60!black, thick] ([xshift=6mm]set.south) -- ([xshift=6mm]src.north);
+\draw[->] (src) -- (gen);
+\draw[->] (gen) -- (ans);
+\end{tikzpicture}

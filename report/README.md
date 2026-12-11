@@ -1,57 +1,41 @@
-# report/ — bản LaTeX của bài báo
+# Bản thảo tiếng Anh cho Journal of Intelligent Information Systems (Springer)
 
-Bản thảo hiện tại dùng `sections/full_mhr.tex` và `sections/selection_method.tex`.
-Sổ bằng chứng của lượt chạy toàn bộ nằm ở `notes/full_mhr_evidence.md`.
-
-Từ thư mục `MiniRAG-Improvement`, chạy các lệnh dưới đây bằng Python trong môi trường thí nghiệm.
-Ngữ cảnh cho 400 câu đã được chuẩn bị bằng bước `prepare`. Hai bước trực tuyến cần biến môi trường
-của Qwen và Gemini như các lần chạy trước. Chúng dùng lại journal khi tiếp tục sau gián đoạn.
-
-```powershell
-python -B -m reproduce.mhr_full answers
-python -B -m reproduce.mhr_full judge
-python -B -m reproduce.mhr_full report
-```
-
-Từ thư mục `report/`, chạy `python scripts/make_full_mhr_table.py` trước khi biên dịch.
-Bảng toàn tập chỉ hiện điểm khi cả năm cấu hình đã có phán quyết trên 2.556 câu.
-Bảng hai bộ dữ liệu dùng 2.156 câu ngoài tập phát triển của MultiHop-RAG. Phần còn lại gồm 400 câu phát triển được đánh giá ngoài fold ở seed 101 trong bảng toàn tập.
-Chạy `python scripts/make_judge_agreement.py` để sinh bảng độ ổn định từ các phán quyết đã lưu.
-
-Phân tích trước đây trên hai bộ dữ liệu nằm trong `sections/evidence_selection.tex`
-và `sections/selection_analysis.tex`. Script `scripts/make_selection_tables.py` sinh các bảng
-và biểu đồ từ các báo cáo theo seed.
-Trong `full_mhr.tex`, `evidence_selection.tex` và `selection_analysis.tex`, giao thức chấm dùng `deepseek-flash` cho LiHua-World và `gemini-3.5-flash-lite` cho MultiHop-RAG, với ba lượt chấm mỗi câu trả lời. Các mục `03_setup.tex`, `06_results.tex` và `09_limitations.tex` thuộc thí nghiệm xếp hạng đoạn trước đây trên LiHua-World. Giao thức được ghi trong sổ bằng chứng của thí nghiệm đó dùng `gemini-flash-lite-latest` và chỉ lấy lượt chấm đầu của mỗi lượt sinh.
-Để đối chiếu hai ví dụ, tra `mhr-0011` và `mhr-0016` trong `answers.jsonl` và
-`judge_gemini35/per_question.csv` của CE_s101 và SET_s101. Quy tắc chọn là câu ngoài nhóm
-Null đầu tiên theo thứ tự test cho mỗi chiều đổi nhãn đúng ở seed 101.
+Template: Springer Nature LaTeX template, bản tháng 12/2024 (`sn-jnl.cls`, style `sn-basic` đánh số, đúng yêu cầu JIIS), tải từ trang LaTeX author support mà trang hướng dẫn nộp bài của JIIS trỏ tới.
+Thư mục phẳng, không có thư mục con (JIIS yêu cầu vậy khi nộp mã nguồn LaTeX).
 
 ## Biên dịch
 
-Cần MiKTeX (hoặc TeX Live) và Perl (latexmk cần Perl; Git for Windows đã có sẵn).
-
-```powershell
+```bash
 cd report
-latexmk main.tex        # XeLaTeX + BibTeX, PDF ra build/main.pdf
-latexmk -c              # dọn file phụ
+python scripts/make_journal_stats.py    # kiểm định ghép cặp -> generated/journal_stats.json (~1 phút)
+python scripts/make_journal_tables.py   # bảng + macro số liệu -> report/*.tex
+pdflatex Fig1.tex && pdftops -eps Fig1.pdf Fig1.eps   # hình 1, chữ Helvetica
+pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex   # hoặc: latexmk -pdf main.tex
+python scripts/flatten_journal.py       # gói nộp bài -> report/submission/ (1 file .tex phẳng)
 ```
 
-Trong VS Code: cài extension **LaTeX Workshop** (`James-Yu.latex-workshop`). Extension tự đọc `latexmkrc`, lưu file là biên dịch lại.
+Không sửa tay `numbers.tex` và `tab_*.tex`. Mọi số trong bài lấy từ các file này, trừ các số ghi ở sổ bằng chứng bên dưới.
 
-## Cấu trúc
+## Sổ bằng chứng (tóm tắt)
 
-| Đường dẫn | Nội dung |
-|---|---|
-| `main.tex` | Preamble (XeLaTeX, Times New Roman, tiếng Việt) và thứ tự các mục |
-| `notation.tex` | Bảng ký hiệu dùng chung |
-| `sections/` | Mỗi mục một file; dàn ý viết dưới dạng chú thích `%` |
-| `generated/` | **Do script sinh**: `numbers.tex` (macro số liệu), `table_*.tex`. Không sửa tay |
-| `figures/` | Hình (PDF/PNG), tự vẽ hoặc sinh từ script |
-| `refs.bib` | Tài liệu tham khảo; xác minh từng mục trước khi nộp |
-| `notes/so_bang_chung.md` | Sổ bằng chứng, bảng chuyển mã, thuật ngữ |
+Điều kiện chung: tập ngoài dev (LiHua-World 435 câu, MultiHop-RAG 2.156 câu), cùng chỉ mục, ngân sách 4.000 token và giám khảo trong từng cột, 3 lượt sinh.
+Kiểm định: bootstrap ghép cặp 10.000 lần và hoán vị đổi dấu 10.000 lần trên điểm từng câu (trung bình 3 lượt), Holm trên 4 thiết lập.
+Các kiểm định gộp này được làm sau khi có kết quả, nên mức cao nhất là A-kp.
 
-## Quy ước
+| Khẳng định | Số | Mức | Cách viết trong bài |
+|---|---|---|---|
+| MiniRAG-ES hơn MiniRAG tái lập (C0→SET) | +7,07 đến +13,13 pp, mọi KTC > 0, p_H < 0,001 | A-kp | "improves … (all Holm-adjusted p < 0.001)" |
+| ST (C1) | +1,00 đến +5,72 pp, p_H ≤ 0,004 cả 4 thiết lập | A-kp | "improves accuracy in all four settings" |
+| F (C2) | 3/4 thiết lập có ý nghĩa; LiHua/Qwen +3,09 [−0,31; 6,49] | A-kp / C | "not confirmed there" cho LiHua/Qwen |
+| CE | không thiết lập nào có ý nghĩa sau Holm | D | "cannot attribute a gain to the cross-encoder" |
+| SET (C3) | chỉ MHR/Phi +2,83 [1,67; 3,99]; còn lại không phân biệt được | A-kp / D | "depends on the generator and the dataset" |
+| Số bài MiniRAG gốc (BM25, RAPTOR, HippoRAGv2, GraphRAG, LightRAG, MiniRAG) | Bảng 1 bản ACL 2026 (2026.acl-long.1721, tr. 37126), giám khảo GPT-4o; đã đối chiếu tự động 24 ô với PDF | G | khối (a) bảng 1, in nghiêng, không tô đậm, không tính hiệu số |
+| 93,7% / 47,3% đoạn chứa đáp án | dev LiHua, Qwen (chẩn đoán) | chẩn đoán | nêu là chẩn đoán trên câu dev |
+| Bằng chứng trong nguồn, token, theo loại câu, độ ổn định và kiểm tra chéo giám khảo | `generated/selection_evidence.tex`, `selection_by_type.tex`, `judge_agreement.tex`, `cross_judge.tex`; số Phi lấy từ `sections/full_mhr.tex` | mô tả | không kiểm định |
 
-- Không gõ tay số liệu vào `sections/`; dùng macro trong `generated/numbers.tex`.
-- `\todo{...}` hiện chữ đỏ `[CẦN BỔ SUNG: ...]`; xoá hết trước khi nộp.
-- Thứ tự viết: bảng chính → Thiết lập → Phương pháp → Kết quả → Phân tích → Thảo luận, Hạn chế → Công trình liên quan → Giới thiệu, Kết luận → Tóm tắt, tiêu đề.
+## Còn phải bổ sung trước khi nộp
+
+- Họ tên, email, ORCID, đơn vị của tác giả (`[CHECK]` trong `main.tex`), lời cảm ơn, tài trợ, đóng góp từng tác giả.
+- Tuyên bố có dùng AI hỗ trợ soạn bài (JIIS yêu cầu khai trong Methods hoặc mục tương đương).
+- JIIS muốn hình ở dạng EPS/TIFF: hình 1 đang vẽ bằng TikZ trong `fig_overview.tex`, nếu ban biên tập yêu cầu thì xuất ra `Fig1.eps`.
+- Chưa có đối chứng NaiveRAG/BM25/RRF ở mức trả lời câu hỏi theo cùng giao thức (đã ghi ở mục 4.6).
