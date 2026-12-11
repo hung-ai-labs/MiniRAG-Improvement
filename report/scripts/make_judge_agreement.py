@@ -168,7 +168,7 @@ def render(datasets):
         rf" & \multicolumn{{3}}{{c}}{{\texttt{{{lihua['judge_model']}}}}}"
         rf" & \multicolumn{{3}}{{c}}{{\texttt{{{multihop['judge_model']}}}}}\\",
         r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}",
-        r"Cấu hình & $n$ & Trùng nhãn (\%) & $\kappa$ & $n$ & Trùng nhãn (\%) & $\kappa$\\\midrule",
+        r"Configuration & $n$ & Agree. (\%) & $\kappa$ & $n$ & Agree. (\%) & $\kappa$\\\midrule",
     ]
     for arm, _ in ARMS:
         cells = [arm if arm == "C0" else "+" + arm]

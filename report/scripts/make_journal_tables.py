@@ -198,20 +198,15 @@ def translate_existing():
 
     ja = (GEN / "judge_agreement.tex").read_text(encoding="utf-8")
     ja = re.sub(r"(\d),(\d)", r"\1.\2", ja)
-    ja = ja.replace("Cấu hình", "Configuration").replace("Trùng nhãn (\\%)", "Agree. (\\%)")
     out["judge_agreement_en.tex"] = ja
 
     bt = (GEN / "selection_by_type.tex").read_text(encoding="utf-8")
     bt = re.sub(r"(\d),(\d)", r"\1.\2", bt)
-    for vi, en in (("Loại câu hỏi", "Question type"), ("Suy luận", "Inference"), ("So sánh", "Comparison"),
-                   ("Thời gian", "Temporal"), ("Thiếu thông tin", "Null"), ("\\linewidth", "\\textwidth")):
-        bt = bt.replace(vi, en)
+    bt = bt.replace("\\linewidth", "\\textwidth")
     out["by_type_en.tex"] = bt
 
     ev = (GEN / "selection_evidence.tex").read_text(encoding="utf-8")
     ev = re.sub(r"(\d),(\d)", r"\1.\2", ev)
-    ev = ev.replace("Cấu hình", "Config.").replace("Đủ (câu)", "Full (qs.)").replace("Đủ (\\%)", "Full (\\%)")
-    ev = ev.replace("Token TB", "Mean tokens").replace("LiHua", "LiHua-World")
     out["evidence_en.tex"] = ev
     return out
 

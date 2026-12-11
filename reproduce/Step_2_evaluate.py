@@ -96,10 +96,10 @@ async def judge(sem, model, row, column):
                 break
             except Exception as e:
                 if attempt == 5:
-                    print("judge error (bỏ cuộc sau 6 lần):", e)
+                    print("judge error (gave up after 6 attempts):", e)
                     return JUDGE_FAILED
-                wait = 60 * (attempt + 1)   # hạn mức ngày chỉ hồi sau nhiều phút
-                print(f"judge error: {e} — thử lại sau {wait}s ({attempt + 1}/5)")
+                wait = 60 * (attempt + 1)   # daily quota recovers after several minutes
+                print(f"judge error: {e} -- retrying in {wait}s ({attempt + 1}/5)")
         await asyncio.sleep(wait)
     verdict = (verdict or "").strip().lower()
     for label in ("accurate", "error", "neither"):
@@ -123,9 +123,9 @@ def summarize(records, label_of_type):
 
     failed = sum(1 for r in records if r["verdict"] == JUDGE_FAILED)
     if failed:
-        print(f"\n⛔ {failed} lượt chấm THẤT BẠI (không gọi được judge).")
-        print("   Số dưới đây KHÔNG dùng được: mẫu thiếu, và phần thiếu không ngẫu nhiên")
-        print("   (hạn mức cạn dần nên lỗi dồn về cuối danh sách). Chạy lại khi có quota.")
+        print(f"\n[ERROR] {failed} judge calls FAILED (could not reach judge).")
+        print("   The numbers below are INVALID: sample is incomplete and non-random")
+        print("   (quota exhaustion clusters errors at the tail). Rerun when quota recovers.")
 
     print(f"\n{'':<10}{'acc %':>18}{'err %':>18}")
     accs, errs = [], []
@@ -133,7 +133,7 @@ def summarize(records, label_of_type):
         a, e = rates(by_run[run])
         accs.append(a)
         errs.append(e)
-        print(f"lượt {run:<5}{a:>17.2f}{e:>18.2f}")
+        print(f"run  {run:<5}{a:>17.2f}{e:>18.2f}")
 
     def pm(vals):
         if len(vals) < 2:
@@ -146,7 +146,7 @@ def summarize(records, label_of_type):
 
     types = sorted({label_of_type.get(r['question'], '?') for r in records})
     if len(types) > 1:
-        print(f"\n{'theo loại':<10}{'acc %':>18}{'err %':>18}{'n':>6}")
+        print(f"\n{'by type':<10}{'acc %':>18}{'err %':>18}{'n':>6}")
         for t in types:
             a_l, e_l = [], []
             for run in sorted(by_run):
@@ -162,9 +162,9 @@ def summarize(records, label_of_type):
 
     if len(accs) > 1:
         print(
-            f"\nSÀN NHIỄU JUDGE: acc dao động {max(accs) - min(accs):.2f} điểm "
-            f"giữa các lượt (sd {statistics.stdev(accs):.2f}).\n"
-            "Chênh lệch nhỏ hơn mức này giữa hai cấu hình không kết luận được."
+            f"\nJUDGE NOISE FLOOR: acc varies by {max(accs) - min(accs):.2f} pp "
+            f"across runs (sd {statistics.stdev(accs):.2f}).\n"
+            "Differences smaller than this between two configurations are inconclusive."
         )
 
 
@@ -191,7 +191,7 @@ async def main():
                 done.add((r["question"], int(r["run"])))
                 records.append({"question": r["question"], "run": int(r["run"]),
                                 "verdict": r["verdict"]})
-        print(f"resuming: {len(done)} lượt chấm đã có")
+        print(f"resuming: {len(done)} judge verdicts already recorded")
 
     sem = asyncio.Semaphore(args.concurrency)
     write_header = not (os.path.exists(out) and os.path.getsize(out) > 0)
@@ -208,7 +208,7 @@ async def main():
             todo = [r for r in order if (r["Question"], run) not in done]
             if not todo:
                 continue
-            print(f"lượt {run}: chấm {len(todo)} câu")
+            print(f"run {run}: judging {len(todo)} questions")
 
             for i in range(0, len(todo), args.concurrency * 5):
                 chunk = todo[i : i + args.concurrency * 5]
@@ -216,9 +216,8 @@ async def main():
                     *[judge(sem, args.judgemodel, r, args.column) for r in chunk]
                 )
                 for r, v in zip(chunk, got):
-                    # Không ghi hàng thất bại ra file: resume ở dòng 208 bỏ qua
-                    # mọi (câu, lượt) đã có trong file, nên ghi vào là lần chạy
-                    # sau sẽ vĩnh viễn không chấm lại chúng.
+                    # Do not write failed rows: resume skips any (question, run)
+                    # already in the file, which would permanently omit failed calls.
                     if v != JUDGE_FAILED:
                         w.writerow([r["Question"],
                                     label_of_type.get(r["Question"], "?"), run, v])
@@ -228,12 +227,12 @@ async def main():
                 print(f"  {min(i + len(chunk), len(todo))}/{len(todo)}")
 
     summarize(records, label_of_type)
-    print(f"\nchi tiết từng lượt: {out}")
-    # Thoát khác 0 khi có lượt chấm hỏng, để `until ...` ở script gọi ngoài chờ
-    # rồi chạy lại. Thoát 0 ở đây là lặng lẽ công bố một bảng số thiếu mẫu.
+    print(f"\nper-run details: {out}")
+    # Exit non-zero if any judge calls failed so outer retry loops wait and rerun
+    # instead of silently publishing incomplete tables.
     if any(r["verdict"] == JUDGE_FAILED for r in records):
         sys.exit(1)
 
 
-if __name__ == "__main__":      # import được (Đ6 dùng lại judge()) mà không tự chạy
+if __name__ == "__main__":      # importable (reused by judge callers) without auto-running
     asyncio.run(main())

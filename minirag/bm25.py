@@ -1,12 +1,10 @@
-"""BM25 Okapi trên kho chunk cho MINIRAG_CHUNK_FUSION=rrf_bm25 (B1) và vector_bm25 (B2).
+"""BM25 Okapi over the chunk store for MINIRAG_CHUNK_FUSION=rrf_bm25 (B1) and vector_bm25 (B2).
 
-Đặc tả chốt trong ROADMAP ("BM25 — đăng ký trước hai lượt B1, B2", 14/09/2026) trước khi có code hay kết
-quả, KHÔNG tinh chỉnh sau khi thấy kết quả:
-- k1 = 1,2; b = 0,75; idf = ln(1 + (N - n + 0,5) / (n + 0,5)).
-- Tách từ: chữ thường, `[a-z0-9]+`. Bỏ stopword ở phía câu hỏi theo STOP dưới đây (chép nguyên từ
-  reproduce/probe_query_signals.py -- selftest kiểm hai danh sách trùng nhau).
-- Truy vấn: nguyên câu hỏi gốc, không dùng parser, không trích ngày.
-- Trả tối đa n chunk có điểm > 0; hoà điểm giữ thứ tự chunk trong kho.
+Frozen specification (pre-registered 2026-09-14 before code or results, never tuned afterwards):
+- k1 = 1.2; b = 0.75; idf = ln(1 + (N - n + 0.5) / (n + 0.5)).
+- Tokenisation: lowercase `[a-z0-9]+`. Drop query stopwords using STOP below.
+- Query: raw question string, no parser, no date extraction.
+- Returns up to n chunks with score > 0; ties preserve chunk store order.
 """
 import collections
 import math

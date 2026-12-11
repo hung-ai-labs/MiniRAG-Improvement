@@ -8,8 +8,8 @@ Blind: the judge sees question, gold and answer only; order is shuffled across a
 Bookkeeping (append-only, resumable, safe under threads):
   <ledger>/calls.jsonl    one receipt per HTTP attempt (usage, cost, status)
   <split>/judgments_deepseek.jsonl   {id, prediction_sha256, judge_pass, verdict, raw}
-Budget: the user lifted the earlier $1/800-request cap (11/11/2026, "deepseek 3 lượt và bỏ
-giới hạn trần"). A runaway guard (approved_budget.json, max_usd) still stops the run.
+Budget: the earlier $1/800-request cap was lifted on 2026-11-11 for 3-pass DeepSeek judging.
+A runaway guard (approved_budget.json, max_usd) still stops the run.
 """
 import json
 import random
@@ -29,7 +29,7 @@ PRICE = {'input_miss_per_million': 0.30, 'input_hit_per_million': 0.006, 'output
 LEDGER = ROOT / 'review/evidence_set_20261111/deepseek'
 PASSES = (1, 2, 3)
 GUARD = {'approved': True, 'max_usd': 15.0, 'local_date': '2026-11-11',
-         'approval_quote': 'ok được rồi bắt đầu chạy đi, deepseek 3 lượt và bỏ giới hạn trần',
+         'approval_note': 'Approved 3-pass DeepSeek judging with runaway max_usd guard',
          'scope': 'evidence_set Table 1 ladder, Qwen2.5-3B and Phi-3.5-mini, 3 judge passes',
          'note': 'user lifted the cap; max_usd is only a runaway guard'}
 

@@ -1,16 +1,16 @@
-"""Sàng lọc biến thể truy hồi theo tầng A–C (ROADMAP: sửa đổi đăng ký trước BM25, 14/09/2026).
+"""Staged retrieval-variant screening (Stages A-C, pre-registered 2026-09-14).
 
-    reproduce/screening/run_screen.sh --variant b1 --stage offline   # tầng A (CPU; điền cache parser nếu thiếu)
-    reproduce/screening/run_screen.sh --variant v3 --stage canary    # đông lạnh V3 canary — một lần
-    reproduce/screening/run_screen.sh --variant b1 --stage canary    # tầng B, lô tuần tự 40 / 40 / 20
-    reproduce/screening/run_screen.sh --variant v3 --stage dev       # mở rộng V3 đông lạnh cho dev 200 — một lần
-    reproduce/screening/run_screen.sh --variant b1 --stage dev       # tầng C (chỉ khi canary PROMOTE)
+    reproduce/screening/run_screen.sh --variant b1 --stage offline   # Stage A (CPU; populates parser cache if missing)
+    reproduce/screening/run_screen.sh --variant v3 --stage canary    # freeze V3 canary -- once
+    reproduce/screening/run_screen.sh --variant b1 --stage canary    # Stage B, sequential batches 40 / 40 / 20
+    reproduce/screening/run_screen.sh --variant v3 --stage dev       # expand frozen V3 to dev 200 -- once
+    reproduce/screening/run_screen.sh --variant b1 --stage dev       # Stage C (only if canary PROMOTE)
 
-- Chỉ nhận câu trong logs/devset.csv (assert). KHÔNG có tầng D: 435 câu ngoài dev cần lệnh riêng, duyệt riêng.
-- Chế độ sàng lọc tất định: parser cache theo sha256 prompt, lời gọi sinh gửi seed 20260914.
-- Câu có danh sách chunk, sha256 context và sha256 prompt giống hệt V3 đông lạnh → dùng lại câu trả lời + phán quyết
-  V3; chỉ câu đổi context mới được sinh và chấm (1 lượt). Sinh xong phải khớp hash context đã tính, lệch → dừng.
-- Báo cáo: logs/screening/<biến thể>/<tầng>_report.{txt,json}; câu trả lời: logs/screening/<biến thể>/answers.jsonl.
+- Accepts only questions in logs/devset.csv (asserted). No Stage D here: the 435 held-out questions use separate commands.
+- Deterministic screening mode: parser cached by prompt SHA-256, generation uses seed 20260914.
+- Questions whose chunk list, context SHA-256 and prompt SHA-256 match frozen V3 reuse V3's answer and verdict;
+  only questions with changed context are generated and judged (1 pass).
+- Reports: logs/screening/<variant>/<stage>_report.{txt,json}; answers: logs/screening/<variant>/answers.jsonl.
 """
 import argparse, asyncio, csv, hashlib, json, math, os, statistics as st, subprocess, sys, time
 
@@ -20,21 +20,19 @@ sys.path.insert(0, os.path.join(ROOT, "reproduce"))
 sys.path.insert(0, ROOT)
 
 SEED = 20260914
-D = 0.209                      # tỉ lệ đổi kết quả giữa hai lượt cùng cấu hình (tập lặp V3 cố định)
-T_NONDEV = 4.18                # ngưỡng bền với nhiễu sinh trên 435 câu — chỉ để báo, tầng D không chạy ở đây
+D = 0.209                      # flip rate between two runs of the same config (fixed V3 repeats)
+T_NONDEV = 4.18                # generation-noise threshold on 435 questions (reporting only)
 VARIANTS = {"v3": "rrf", "vec": "vector", "b1": "rrf_bm25", "b2": "vector_bm25", "ce1": "vector_bm25",
             "ce1_lite": "vector_bm25"}
-# Chế độ thí nghiệm xếp lại (đăng ký trước reproduce/rerank/preregistration/). Biến thể không có tên ở đây
-# thì MINIRAG_RERANK bị GỠ khỏi môi trường -> đường đi B2 không đổi một chút nào.
+# Experimental reranking modes. Variants not listed here have MINIRAG_RERANK unset so B2 is untouched.
 RERANK = {"ce1": "ce1", "ce1_lite": "ce1_lite"}
-ADVISORY = "(ghi nhận, không quyết) "   # cổng vẫn chạy và vẫn in, nhưng không chặn quyết định
+ADVISORY = "(advisory) "                # gate still runs and prints, but does not block decision
 BASE_ENV = {"MINIRAG_ANSWER_TYPE_FIX": "1", "MINIRAG_PATH2CHUNK_FIX": "0", "MINIRAG_CHUNK_CUT": ""}
-PREDICTION = {"b1": "câu đủ đáp án 72,8% · chunk giữ 75,8% (probe dev)", "b2": "câu đủ đáp án 83,9% · chunk giữ 86,0% (probe dev)"}
+PREDICTION = {"b1": "full-evidence 72.8% · chunk retention 75.8% (dev probe)", "b2": "full-evidence 83.9% · chunk retention 86.0% (dev probe)"}
 OUT = os.path.join(ROOT, "logs", "screening")
 KW_CACHE = os.path.join(OUT, "cache", "kw_cache.jsonl")
 FROZEN = os.path.join(OUT, "frozen", "v3.jsonl")
-# Mốc so sánh của tầng canary/dev. Mặc định V3 đông lạnh (mọi biến thể cũ). CE1 phải so với B2, nếu không
-# phép so sẽ gộp HAI thay đổi (cách trộn + reranker) thay vì một.
+# Reference baseline for canary/dev. Defaults to frozen V3; CE1 compares against B2 to isolate one variable.
 BASES = {"v3": FROZEN, "b2": os.path.join(OUT, "b2", "answers.jsonl")}
 DEV_W = {"Single": 159 / 200, "Multi": 21 / 200, "Null": 20 / 200}
 LABELS = ("accurate", "error", "neither")
@@ -60,7 +58,7 @@ def load_jsonl(path):
         for line in open(path, encoding="utf-8"):
             if line.strip():
                 r = json.loads(line)
-                out[r["question"]] = r            # bản ghi sau cùng thắng (resume)
+                out[r["question"]] = r            # last record wins (resume)
     return out
 
 
@@ -74,7 +72,7 @@ def cache_size():
     return sum(1 for l in open(KW_CACHE, encoding="utf-8") if l.strip()) if os.path.exists(KW_CACHE) else 0
 
 
-# ---------------------------------------------------------------- tập câu hỏi (chỉ dev)
+# ---------------------------------------------------------------- question set (dev only)
 def dev_rows():
     rows = list(csv.DictReader(open(os.path.join(ROOT, "logs", "devset.csv"), encoding="utf-8")))
     assert len(rows) == 200 and len({r["Question"] for r in rows}) == 200
@@ -89,7 +87,7 @@ def question_set(stage):
     else:
         rows = [dict(r, batch="1") for r in dev_rows()]
     for r in rows:
-        assert r["Question"] in dev, f"câu ngoài dev bị chặn: {r['Question'][:70]}"
+        assert r["Question"] in dev, f"non-dev question blocked: {r['Question'][:70]}"
     return rows
 
 
@@ -103,7 +101,7 @@ def gold_map():
     return g
 
 
-# ---------------------------------------------------------------- truy vấn, sinh, chấm
+# ---------------------------------------------------------------- retrieval, generation, judging
 def set_env(variant, ctx_log, cache_only):
     os.environ.update(BASE_ENV)
     os.environ.update({"MINIRAG_CHUNK_FUSION": VARIANTS[variant], "MINIRAG_CONTEXT_LOG": ctx_log,
@@ -146,7 +144,7 @@ async def contexts(rag, rows, variant, cache_only):
     for r in rows:
         q = r["Question"]
         out, rec, _ = await run_query(rag, q, variant, True, cache_only)
-        if rec is None:        # parser hỏng hoặc đồ thị không ra node/cạnh -> câu trả lời cố định fail_response
+        if rec is None:        # parser failed or graph returned no nodes/edges -> fixed fail_response
             res[q] = {"none": True, "context_sha256": "NONE", "prompt_sha256": "NONE", "chunk_ids": [],
                       "ranked_ids": [], "tokens": None, "sources_tok": None, "retrieval_ms": None,
                       "graph_seeds": None, "graph_paths": None, "rerank_ms": None}
@@ -166,7 +164,7 @@ def same_context(a, b):
 
 def wait_for_qa():
     while subprocess.run(["pgrep", "-f", "Step_1_QA.py"], capture_output=True).returncode == 0:
-        print(time.strftime("%H:%M"), "đang có Step_1_QA chạy — chờ 60 s (không sinh song song)", flush=True)
+        print(time.strftime("%H:%M"), "Step_1_QA is running -- waiting 60s (no parallel generation)", flush=True)
         time.sleep(60)
 
 
@@ -180,19 +178,19 @@ async def generate(rag, q, variant, ctx):
             out, rec, ms = await run_query(rag, q, variant, False, True)
             break
         except Exception as e:     # noqa: BLE001
-            print(f"  lỗi sinh ({attempt + 1}/3): {e}", flush=True)
+            print(f"  generation error ({attempt + 1}/3): {e}", flush=True)
             await asyncio.sleep(30)
     else:
         return None
     sha = rec["context_sha256"] if rec else "NONE"
     if sha != ctx["context_sha256"]:
-        sys.exit(f"ASSERT: context lúc sinh lệch hash đã tính ({q[:60]}) — pipeline không tất định, dừng")
+        sys.exit(f"ASSERT: generation context hash mismatch ({q[:60]}) -- non-deterministic pipeline, stopping")
     return {"answer": (out or "").replace("\n", "").replace("\r", ""), "gen_ms": round(ms, 1), "generated": True,
             "endpoint": os.environ.get("MINIRAG_SLM_URL", "")}
 
 
 def judge(items, tag, vdir):
-    """1 lượt chấm qua Step_2_evaluate.py (env sạch biến SLM). items: [(question, gold, answer)]."""
+    """1 judge pass via Step_2_evaluate.py (clean env without SLM vars). items: [(question, gold, answer)]."""
     if not items:
         return {}
     os.makedirs(vdir, exist_ok=True)
@@ -210,7 +208,7 @@ def judge(items, tag, vdir):
                             stdout=subprocess.DEVNULL).returncode
         if rc == 0:
             break
-        print(f"  judge còn lượt hỏng — chờ 120 s rồi chấm lại ({attempt + 1}/3)", flush=True)
+        print(f"  judge had failed calls -- waiting 120s before retry ({attempt + 1}/3)", flush=True)
         time.sleep(120)
     got = {}
     if os.path.exists(outp):
@@ -220,7 +218,7 @@ def judge(items, tag, vdir):
     return got
 
 
-# ---------------------------------------------------------------- thống kê và cổng
+# ---------------------------------------------------------------- statistics and gates
 def compare(rows, base, var):
     types = {r["Question"]: r["Type"] for r in rows}
     qs = [r["Question"] for r in rows if base.get(r["Question"]) in LABELS and var.get(r["Question"]) in LABELS]
@@ -256,40 +254,33 @@ def safety(s, var_ctx, base_ctx, rows, stage, variant=None):
     err_lim = 3 if stage == "canary" else 4
     checks = {"Null net ≥ −3": s["by_type"]["Null"]["net"] >= -3,
               "Multi net ≥ −3": s["by_type"]["Multi"]["net"] >= -3,
-              f"số phiếu error tăng ≤ +{err_lim}": s["err_delta_count"] <= err_lim,
-              "token context trung vị ±5%": bool(vt and bt and abs(vt / bt - 1) <= 0.05)}
+              f"error count delta <= +{err_lim}": s["err_delta_count"] <= err_lim,
+              "median context tokens +/-5%": bool(vt and bt and abs(vt / bt - 1) <= 0.05)}
     def rerank_time_gates():
-        # CE2 mục 2 (tuyên bố TRƯỚC khi chạy, áp cho MỌI tầng của biến thể có reranker): cổng 50 ms được hiệu chỉnh
-        # cho BM25 (1 ms). Một reranker học cố ý đánh đổi tính toán lấy chất lượng nên trượt nó theo thiết kế.
-        # Không vặn cổng: vẫn chạy, vẫn in, nhưng không quyết. Cổng thời gian thật là cổng 8 của CE1 + trần p95.
-        checks[ADVISORY + "truy hồi thêm ≤ 50 ms"] = bool(vm is not None and bm is not None and vm - bm <= 50)
+        # Reranker timing gates: 50 ms gate is advisory (calibrated for BM25); actual gates are CE1 <= 3000 ms and p95 <= 2x baseline.
+        checks[ADVISORY + "extra retrieval <= 50 ms"] = bool(vm is not None and bm is not None and vm - bm <= 50)
         rr = [c["rerank_ms"] for c in var_ctx.values() if c.get("rerank_ms") is not None]
-        checks["phần xếp lại ≤ 3000 ms/câu (cổng 8 của CE1)"] = bool(rr) and max(rr) <= 3000
+        checks["rerank time <= 3000 ms/question (CE1 gate 8)"] = bool(rr) and max(rr) <= 3000
         pv = sorted(c["retrieval_ms"] for c in var_ctx.values() if c["retrieval_ms"] is not None)
         pb = sorted(c["retrieval_ms"] for c in base_ctx.values() if c["retrieval_ms"] is not None)
         p95 = lambda x: x[min(len(x) - 1, int(0.95 * len(x)))]  # noqa: E731
-        checks["tổng truy hồi p95 ≤ 2× mốc"] = bool(pv and pb) and p95(pv) <= 2 * p95(pb)
+        checks["total retrieval p95 <= 2x baseline"] = bool(pv and pb) and p95(pv) <= 2 * p95(pb)
 
     if stage == "dev":
         if variant in RERANK:
-            # Cổng "đo xen kẽ tầng B đạt T1 và T2" là hiện vật của sửa đổi đăng ký 15/09 dành riêng cho B2
-            # (canary_amendment.json). Biến thể reranker không có và KHÔNG THỂ có file đó, nên để nguyên thì cổng
-            # trượt vì một lý do sai. Thay bằng đúng bộ cổng thời gian đã tuyên bố trong CE2 — tuyên bố 21/09/2026,
-            # TRƯỚC khi chạy tầng dev, ghi trong CE2 mục 2.
+            # Interleaved Stage B timing amendment (B2-specific); reranker variants use CE2 timing gates above.
             rerank_time_gates()
         else:
-            # Sửa đổi đăng ký trước 15/09 (commit fe36c1e): cổng thời gian tầng C lấy kết quả đo xen kẽ hợp lệ ở tầng B;
-            # hiệu tuần tự vm − bm vẫn in trong báo cáo để tham khảo, không làm cổng.
+            # Pre-registered 2026-09-15 amendment: Stage C timing gate uses interleaved Stage B measurement.
             amd = os.path.join(OUT, variant or "", "canary_amendment.json")
             a = json.load(open(amd, encoding="utf-8")) if variant and os.path.exists(amd) else {}
-            checks["thời gian truy hồi: đo xen kẽ tầng B đạt T1 và T2"] = bool(a.get("T1") and a.get("T2"))
+            checks["retrieval timing: interleaved Stage B passed T1 & T2"] = bool(a.get("T1") and a.get("T2"))
         checks["Single net ≥ 0"] = s["by_type"]["Single"]["net"] >= 0
     elif variant in RERANK:
         rerank_time_gates()
     else:
-        checks["truy hồi thêm ≤ 50 ms"] = bool(vm is not None and bm is not None and vm - bm <= 50)
-    # Ghi lại phân vị để cổng thời gian KIỂM TOÁN ĐƯỢC về sau: lượt dev 21/09 trượt cổng p95 mà không có số nào
-    # lưu lại, nên không dựng lại được cái mà cổng đã nhìn thấy. Chỉ là đo đạc, không đổi cổng nào.
+        checks["extra retrieval <= 50 ms"] = bool(vm is not None and bm is not None and vm - bm <= 50)
+    # Record percentiles so timing gates remain auditable afterwards.
     q95 = lambda xs: (sorted(xs)[min(len(xs) - 1, int(0.95 * len(xs)))] if xs else None)  # noqa: E731
     rv = [c["retrieval_ms"] for c in var_ctx.values() if c["retrieval_ms"] is not None]
     rb = [c["retrieval_ms"] for c in base_ctx.values() if c["retrieval_ms"] is not None]
@@ -314,7 +305,7 @@ def fmt(x, nd=2):
 
 
 def run_meta():
-    """Ai chạy, trên endpoint nào — mỗi người chạy trên Modal của riêng mình nên phải ghi lại (không ghi khoá)."""
+    """Record who ran the screening and against which endpoint (never logs keys)."""
     name = subprocess.run(["git", "config", "user.name"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     return {"endpoint": os.environ.get("MINIRAG_SLM_URL", ""), "ran_by": name}
 
@@ -322,7 +313,7 @@ def run_meta():
 def write_report(vdir, stage, rep, lines):
     meta = run_meta()
     rep = {**rep, **meta}
-    lines = lines[:2] + [f"Endpoint: {meta['endpoint'] or '–'} · chạy bởi: {meta['ran_by'] or '–'}"] + lines[2:]
+    lines = lines[:2] + [f"Endpoint: {meta['endpoint'] or '-'} · ran by: {meta['ran_by'] or '-'}"] + lines[2:]
     os.makedirs(vdir, exist_ok=True)
     json.dump(rep, open(os.path.join(vdir, f"{stage}_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     open(os.path.join(vdir, f"{stage}_report.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
@@ -331,25 +322,25 @@ def write_report(vdir, stage, rep, lines):
 
 def qa_lines(s, gens, judges, gens_total, judges_total, extra=()):
     bt = s["by_type"]
-    t = lambda k: f"{bt[k]['up']} lên / {bt[k]['down']} xuống (acc {fmt(bt[k]['base_acc'], 1)} → {fmt(bt[k]['var_acc'], 1)}, n = {bt[k]['n']})"  # noqa: E731
+    t = lambda k: f"{bt[k]['up']} up / {bt[k]['down']} down (acc {fmt(bt[k]['base_acc'], 1)} -> {fmt(bt[k]['var_acc'], 1)}, n = {bt[k]['n']})"  # noqa: E731
     return ["QA:",
-            f"- câu đánh giá: {s['n']} (loại {s['excluded']})",
-            f"- sinh mới: {gens} (cộng dồn biến thể: {gens_total}) · lời gọi judge: {judges} (cộng dồn: {judges_total})",
+            f"- evaluated questions: {s['n']} (excluded {s['excluded']})",
+            f"- new generations: {gens} (variant cumulative: {gens_total}) · judge calls: {judges} (cumulative: {judges_total})",
             f"- acc: {fmt(s['base']['accurate'])} → {fmt(s['var']['accurate'])} (Δ {fmt(s['var']['accurate'] - s['base']['accurate'])});"
-            f" điều chỉnh theo tỉ lệ dev: {fmt(s['adj_base_acc'])} → {fmt(s['adj_var_acc'])}",
-            f"- err: {fmt(s['base']['error'])} → {fmt(s['var']['error'])} (Δ số phiếu {s['err_delta_count']:+d});"
+            f" dev-weighted: {fmt(s['adj_base_acc'])} -> {fmt(s['adj_var_acc'])}",
+            f"- err: {fmt(s['base']['error'])} -> {fmt(s['var']['error'])} (delta count {s['err_delta_count']:+d});"
             f" neither {fmt(s['base']['neither'])} → {fmt(s['var']['neither'])}",
             f"- Single: {t('Single')}", f"- Multi: {t('Multi')}", f"- Null: {t('Null')}",
-            f"- ghép cặp: {s['up']} lên / {s['down']} xuống, net {s['net']:+d} (McNemar p = {fmt(s['mcnemar_p'], 3)} — chỉ tham khảo)",
+            f"- paired: {s['up']} up / {s['down']} down, net {s['net']:+d} (McNemar p = {fmt(s['mcnemar_p'], 3)} -- reference only)",
             *extra]
 
 
 def savings_line(gens_total, judges_total):
-    return (f"Tiết kiệm so với 637 × 3 cho biến thể này: sinh {gens_total}/637 ({fmt(100 * (1 - gens_total / 637), 1)}% ít hơn),"
-            f" judge {judges_total}/1.911 ({fmt(100 * (1 - judges_total / 1911), 1)}% ít hơn).")
+    return (f"Savings vs. 637 x 3 for this variant: generated {gens_total}/637 ({fmt(100 * (1 - gens_total / 637), 1)}% fewer),"
+            f" judged {judges_total}/1,911 ({fmt(100 * (1 - judges_total / 1911), 1)}% fewer).")
 
 
-# ---------------------------------------------------------------- đông lạnh V3
+# ---------------------------------------------------------------- freeze V3
 async def freeze(rag, rows, stage, gold):
     frozen = load_jsonl(FROZEN)
     qid = {}
@@ -357,7 +348,7 @@ async def freeze(rag, rows, stage, gold):
                                           encoding="utf-8"))):
         qid.setdefault(r["Question"], i)
     new = [r for r in rows if r["Question"] not in frozen]
-    print(f"V3 đông lạnh: đã có {len(rows) - len(new)}/{len(rows)} câu, cần thêm {len(new)}", flush=True)
+    print(f"Frozen V3: already have {len(rows) - len(new)}/{len(rows)} questions, need {len(new)} more", flush=True)
     parser_before, gens = cache_size(), 0
     if new:
         wait_for_qa()
@@ -366,7 +357,7 @@ async def freeze(rag, rows, stage, gold):
             q = r["Question"]
             g = await generate(rag, q, "v3", ctxs[q])
             if g is None:
-                print("  bỏ qua (sinh lỗi 3 lần):", q[:60], flush=True)
+                print("  skipping (3 generation failures):", q[:60], flush=True)
                 continue
             gens += g["generated"]
             append_jsonl(FROZEN, {"question": q, "qid": qid[q], "type": r["Type"], "gold": r["Gold Answer"],
@@ -382,7 +373,7 @@ async def freeze(rag, rows, stage, gold):
                 gens += 1
                 same += g2 is not None and g2["answer"] == frozen[q]["answer"]
             json.dump({"sample": len(sample), "identical": same}, open(det_path, "w"), indent=1)
-            print(f"kiểm tất định: {same}/{len(sample)} câu trả lời trùng khớp khi sinh lại cùng seed", flush=True)
+            print(f"determinism check: {same}/{len(sample)} answers identical on rerun with same seed", flush=True)
     frozen = load_jsonl(FROZEN)
     todo = [r for r in rows if r["Question"] in frozen and frozen[r["Question"]]["verdict"] is None]
     got = judge([(r["Question"], r["Gold Answer"], frozen[r["Question"]]["answer"]) for r in todo], f"v3_{stage}",
@@ -396,31 +387,31 @@ async def freeze(rag, rows, stage, gold):
     ev = evidence([r for r in rows if r["Question"] in frozen], frozen, gold)
     det = json.load(open(os.path.join(OUT, "frozen", "determinism.json"))) if os.path.exists(
         os.path.join(OUT, "frozen", "determinism.json")) else None
-    lines = [f"Variant: v3 (đông lạnh, chế độ sàng lọc seed {SEED})", f"Stage: {stage}",
-             f"- câu có phán quyết: {s['n']}/{len(rows)} (thiếu {s['excluded']})",
+    lines = [f"Variant: v3 (frozen, screening seed {SEED})", f"Stage: {stage}",
+             f"- judged questions: {s['n']}/{len(rows)} (missing {s['excluded']})",
              f"- acc / err / neither: {fmt(s['base']['accurate'])} / {fmt(s['base']['error'])} / {fmt(s['base']['neither'])};"
-             f" điều chỉnh theo tỉ lệ dev: {fmt(s['adj_base_acc'])}",
-             "- theo loại: " + " · ".join(f"{t} {fmt(v['base_acc'], 1)} (n = {v['n']})" for t, v in s["by_type"].items()),
-             f"- bằng chứng: chunk đáp án giữ {fmt(ev['retention'], 1)}% · câu đủ đáp án {fmt(ev['full'], 1)}% ({ev['questions']} câu có evidence)",
-             f"- sinh mới lần này: {gens} · lời gọi parser mới: {cache_size() - parser_before} · judge: {len(todo)}",
-             f"- kiểm tất định (sinh lại cùng seed): {det['identical']}/{det['sample']} trùng khớp" if det else "- kiểm tất định: chưa chạy",
-             "Decision: " + ("FROZEN" if s["excluded"] == 0 else "CHƯA ĐỦ — chạy lại để chấm/sinh phần thiếu")]
+             f" dev-weighted: {fmt(s['adj_base_acc'])}",
+             "- by type: " + " · ".join(f"{t} {fmt(v['base_acc'], 1)} (n = {v['n']})" for t, v in s["by_type"].items()),
+             f"- evidence: chunk retention {fmt(ev['retention'], 1)}% · full-evidence {fmt(ev['full'], 1)}% ({ev['questions']} labelled questions)",
+             f"- new generations: {gens} · new parser calls: {cache_size() - parser_before} · judge calls: {len(todo)}",
+             f"- determinism check (same seed): {det['identical']}/{det['sample']} identical" if det else "- determinism check: not run",
+             "Decision: " + ("FROZEN" if s["excluded"] == 0 else "INCOMPLETE -- rerun to finish missing items")]
     write_report(os.path.join(OUT, "v3"), stage, {"stage": stage, "decision": "FROZEN" if s["excluded"] == 0 else "INCOMPLETE",
                                                   "summary": s, "evidence": ev, "determinism": det}, lines)
 
 
-# ---------------------------------------------------------------- tầng A
+# ---------------------------------------------------------------- Stage A
 async def stage_offline(rag, variant, gold):
     done = os.path.join(OUT, variant, "offline_report.json")
     if os.path.exists(done) and os.environ.get("SCREEN_FORCE") != "1":
-        sys.exit(f"{variant} offline đã có báo cáo ({done}) — không chạy lại: parser rút lại sẽ ghi đè kết quả đã commit. "
-                 "SCREEN_FORCE=1 để bỏ qua (phải ghi lý do vào ROADMAP).")
+        sys.exit(f"{variant} offline report already exists ({done}) -- refusing to overwrite committed results. "
+                 "Set SCREEN_FORCE=1 to override.")
     rows = [r for r in dev_rows() if r["Question"] in gold]
     parser_before = cache_size()
     try:
         base = await contexts(rag, rows, "v3", cache_only=True)
     except RuntimeError:
-        print("cache parser thiếu câu dev — điền một lần (lời gọi parser ngắn, seed cố định)", flush=True)
+        print("parser cache missing dev questions -- populating once (fixed seed)", flush=True)
         wait_for_qa()
         base = await contexts(rag, rows, "v3", cache_only=False)
     var = await contexts(rag, rows, variant, cache_only=True)
@@ -440,50 +431,50 @@ async def stage_offline(rag, variant, gold):
     (rb, r30b), (rv, r30v) = rank_med(base), rank_med(var)
     stb, stv = med(base[q]["sources_tok"] for q in qs), med(var[q]["sources_tok"] for q in qs)
     msb, msv = med(base[q]["retrieval_ms"] for q in qs), med(var[q]["retrieval_ms"] for q in qs)
-    gates = {"R1 net câu đủ đáp án ≥ +9 và McNemar p < 0,01": b - c >= 9 and mcnemar_p(b, c) < 0.01,
-             "R2 chunk đáp án giữ ≥ +3 điểm": ev["retention"] - eb["retention"] >= 3,
-             "R3 token Sources trung vị ±5%": abs(stv / stb - 1) <= 0.05,
-             "R4 Single xuống ≤ lên; Multi net ≥ −1": by["Single"][1] <= by["Single"][0] and by["Multi"][0] - by["Multi"][1] >= -1,
-             "R5 truy hồi thêm ≤ 50 ms, không thêm lời gọi LLM": msv - msb <= 50}
+    gates = {"R1 full-evidence net >= +9 and McNemar p < 0.01": b - c >= 9 and mcnemar_p(b, c) < 0.01,
+             "R2 chunk retention >= +3 pp": ev["retention"] - eb["retention"] >= 3,
+             "R3 median Sources tokens +/-5%": abs(stv / stb - 1) <= 0.05,
+             "R4 Single down <= up; Multi net >= -1": by["Single"][1] <= by["Single"][0] and by["Multi"][0] - by["Multi"][1] >= -1,
+             "R5 extra retrieval <= 50 ms, no extra LLM calls": msv - msb <= 50}
     decision = "CONTINUE TO CANARY" if all(gates.values()) else "STOP"
-    lines = [f"Variant: {variant} ({VARIANTS[variant]})", "Stage: offline (tầng A, dev 180 câu có evidence, parser cache, 0 judge)",
+    lines = [f"Variant: {variant} ({VARIANTS[variant]})", "Stage: offline (Stage A, 180 labelled dev questions, parser cache, 0 judge)",
              "Retrieval:",
-             f"- chunk đáp án giữ sau cắt 4.000: {fmt(eb['retention'], 1)}% → {fmt(ev['retention'], 1)}%",
-             f"- câu đủ đáp án: {fmt(eb['full'], 1)}% → {fmt(ev['full'], 1)}% ({b} lên / {c} xuống, p = {mcnemar_p(b, c):.2g});"
+             f"- chunk retention after 4,000-token cut: {fmt(eb['retention'], 1)}% -> {fmt(ev['retention'], 1)}%",
+             f"- full-evidence questions: {fmt(eb['full'], 1)}% -> {fmt(ev['full'], 1)}% ({b} up / {c} down, p = {mcnemar_p(b, c):.2g});"
              f" Single {by['Single'][0]}/{by['Single'][1]} · Multi {by['Multi'][0]}/{by['Multi'][1]}",
-             f"- recall@30 trong thứ tự trộn: {fmt(r30b, 1)}% → {fmt(r30v, 1)}% · hạng trung vị chunk đáp án: {fmt(rb, 0)} → {fmt(rv, 0)}",
-             f"- token Sources trung vị: {fmt(stb, 0)} → {fmt(stv, 0)} · chunk trung vị: {fmt(med(len(base[q]['chunk_ids']) for q in qs), 0)} → {fmt(med(len(var[q]['chunk_ids']) for q in qs), 0)}",
-             f"- truy hồi (dựng context) trung vị: {fmt(msb, 1)} → {fmt(msv, 1)} ms · seed đồ thị trung vị {fmt(med(base[q]['graph_seeds'] for q in qs), 0)}, đường {fmt(med(base[q]['graph_paths'] for q in qs), 0)}",
-             f"- dự báo từ probe: {PREDICTION.get(variant, '–')}",
-             f"- lời gọi parser mới (điền cache): {cache_size() - parser_before}",
-             "Gates:"] + [f"- {'ĐẠT' if ok else 'TRƯỢT'}: {k}" for k, ok in gates.items()] + [f"Decision: {decision}"]
+             f"- recall@30 in fused order: {fmt(r30b, 1)}% -> {fmt(r30v, 1)}% · median gold rank: {fmt(rb, 0)} -> {fmt(rv, 0)}",
+             f"- median Sources tokens: {fmt(stb, 0)} -> {fmt(stv, 0)} · median chunks: {fmt(med(len(base[q]['chunk_ids']) for q in qs), 0)} -> {fmt(med(len(var[q]['chunk_ids']) for q in qs), 0)}",
+             f"- median retrieval (context build): {fmt(msb, 1)} -> {fmt(msv, 1)} ms · median graph seeds {fmt(med(base[q]['graph_seeds'] for q in qs), 0)}, paths {fmt(med(base[q]['graph_paths'] for q in qs), 0)}",
+             f"- probe prediction: {PREDICTION.get(variant, '-')}",
+             f"- new parser calls (cache fill): {cache_size() - parser_before}",
+             "Gates:"] + [f"- {'PASS' if ok else 'FAIL'}: {k}" for k, ok in gates.items()] + [f"Decision: {decision}"]
     write_report(os.path.join(OUT, variant), "offline", {"gates": gates, "decision": decision, "up": b, "down": c,
                                                          "evidence_base": eb, "evidence_var": ev}, lines)
 
 
-# ---------------------------------------------------------------- tầng B và C
+# ---------------------------------------------------------------- Stages B and C
 async def stage_screen(rag, variant, stage, gold, base_name="v3"):
     rows = question_set(stage)
     vdir = os.path.join(OUT, variant)
     done = os.path.join(vdir, f"{stage}_report.json")
     prior = json.load(open(done)).get("decision") if os.path.exists(done) else None
     if prior in ("PROMOTE", "STOP") and os.environ.get("SCREEN_FORCE") != "1":
-        sys.exit(f"{variant} {stage} đã có quyết định {prior} ({done}) — không chạy lại: đo lại thời gian và ghi đè báo cáo "
-                 "đã commit. SCREEN_FORCE=1 để bỏ qua (phải ghi lý do vào ROADMAP).")
+        sys.exit(f"{variant} {stage} already decided as {prior} ({done}) -- refusing to overwrite committed report. "
+                 "Set SCREEN_FORCE=1 to override.")
     fz3 = load_jsonl(FROZEN)
     if stage == "dev":
-        # Sửa đổi đăng ký trước 15/09 (đo lại cổng thời gian truy hồi): canary_amendment.json thay quyết định gốc nếu có.
+        # Pre-registered 2026-09-15 timing amendment: canary_amendment.json overrides the original decision if present.
         can, amd = os.path.join(vdir, "canary_report.json"), os.path.join(vdir, "canary_amendment.json")
         src = amd if os.path.exists(amd) else can
         if not os.path.exists(src) or json.load(open(src))["decision"] != "PROMOTE":
-            sys.exit(f"tầng C chỉ chạy khi canary của biến thể này là PROMOTE ({os.path.basename(src)})")
-    print(f"dựng lại context mốc {base_name} (cache parser) để kiểm tất định và đo độ trễ cùng lượt...", flush=True)
+            sys.exit(f"Stage C requires canary decision PROMOTE ({os.path.basename(src)})")
+    print(f"rebuilding baseline {base_name} contexts (parser cache) for determinism & latency check...", flush=True)
     base_ctx = await contexts(rag, rows, base_name, cache_only=True)
     if base_name == "v3":
         frozen = fz3
     else:
-        # Mốc không phải V3: tầng canary/dev của chính nó chỉ SINH cho câu có context khác V3, câu giống V3 dùng lại
-        # câu trả lời + phán quyết V3. Nên bản ghi mốc = answers.jsonl của nó khi hash khớp, ngược lại là V3 đông lạnh.
+        # Non-V3 baseline: its canary/dev only generated answers for questions whose context differed from V3.
+        # Thus baseline records come from its answers.jsonl when hashes match, otherwise from frozen V3.
         bans = load_jsonl(BASES[base_name])
         frozen, unresolved = {}, []
         for r in rows:
@@ -491,17 +482,17 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
             if q in bans and same_context(base_ctx[q], bans[q]):
                 frozen[q] = bans[q]
             elif q in fz3 and same_context(base_ctx[q], fz3[q]):
-                frozen[q] = fz3[q]          # context mốc trùng V3 -> câu trả lời của mốc CHÍNH LÀ câu trả lời V3
+                frozen[q] = fz3[q]          # baseline context matches V3 -> baseline answer IS V3 answer
             else:
                 unresolved.append(q)
         if unresolved:
-            sys.exit(f"ASSERT: {len(unresolved)} câu có context mốc {base_name} không khớp hash của {base_name} lẫn của V3 — dừng")
+            sys.exit(f"ASSERT: {len(unresolved)} questions have baseline {base_name} context matching neither {base_name} nor V3 -- stopping")
     missing = [r for r in rows if frozen.get(r["Question"], {}).get("verdict") not in LABELS]
     if missing:
-        sys.exit(f"thiếu phán quyết mốc {base_name} cho {len(missing)} câu — chạy --variant {base_name} --stage {stage} trước")
+        sys.exit(f"missing baseline {base_name} verdicts for {len(missing)} questions -- run --variant {base_name} --stage {stage} first")
     bad = [q for q, c in base_ctx.items() if not same_context(c, frozen[q])]
     if bad:
-        sys.exit(f"ASSERT: context {base_name} dựng lại lệch hash đông lạnh ở {len(bad)} câu — truy hồi không tất định, dừng")
+        sys.exit(f"ASSERT: rebuilt {base_name} context diverged from frozen hash on {len(bad)} questions -- non-deterministic retrieval")
     var_ctx = await contexts(rag, rows, variant, cache_only=True)
     changed = {q: not same_context(var_ctx[q], frozen[q]) for q in var_ctx}
     ans_path = os.path.join(vdir, "answers.jsonl")
@@ -538,7 +529,7 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
     decision, batch_log, processed, net_b1 = None, [], [], None
     if m_total == 0:
         decision = "STOP"
-        batch_log.append("m = 0: biến thể không đổi đầu vào generator ở câu nào")
+        batch_log.append("m = 0: variant did not change generator input on any question")
     batches = ["1", "2", "3"] if stage == "canary" else ["1"]
     for b in batches if decision is None else []:
         brows = [r for r in rows if r["batch"] == b]
@@ -549,7 +540,7 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
         sg = sigma(m)
         checks, eff = safety(s, var_ctx, base_ctx, processed, stage, variant)
         invalid = s["excluded"] > 0.01 * len(processed)
-        note = f"sau {len(processed)} câu: m = {m}, net {s['net']:+d}, σ(m) = {fmt(sg)}, loại {s['excluded']}"
+        note = f"after {len(processed)} questions: m = {m}, net {s['net']:+d}, sigma(m) = {fmt(sg)}, excluded {s['excluded']}"
         if invalid:
             decision = "INVALID"
         elif stage == "dev":
@@ -565,7 +556,7 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
                 decision = "PROMOTE"
         else:
             decision = "PROMOTE" if s["net"] >= 1 and all(v for k, v in checks.items() if not k.startswith(ADVISORY)) else "STOP"
-        batch_log.append(note + (f" → {decision}" if decision else " → chạy tiếp"))
+        batch_log.append(note + (f" -> {decision}" if decision else " -> continuing"))
         print(batch_log[-1], flush=True)
         if decision:
             break
@@ -579,7 +570,7 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
     if variant == "b2" and os.path.exists(vec_j):
         vec = {r["question"]: r["verdict"] for r in csv.DictReader(open(vec_j, encoding="utf-8")) if r["run"] == "1"}
         sv = compare(processed, vec, variant_verdicts(processed))
-        extra.append(f"- phụ: so với vector thuần (lượt chính thức, run = 1, một lần rút không seed): {sv['up']} lên / {sv['down']} xuống")
+        extra.append(f"- secondary: vs. vector-only (official run = 1, unseeded): {sv['up']} up / {sv['down']} down")
     other = {"b1": "b2", "b2": "b1"}.get(variant)
     if other and os.path.exists(os.path.join(OUT, other, "answers.jsonl")):
         oans = load_jsonl(os.path.join(OUT, other, "answers.jsonl"))
@@ -588,22 +579,22 @@ async def stage_screen(rag, variant, stage, gold, base_name="v3"):
                               else oans.get(r["Question"], {}).get("verdict")) for r in processed}
         so = compare(processed, ov, variant_verdicts(processed))
         m_diff = sum(not same_context(octx[r["Question"]], var_ctx[r["Question"]]) for r in processed)
-        extra.append(f"- phụ: {variant} so với {other} trên {so['n']} câu chung: {so['up']} lên / {so['down']} xuống,"
-                     f" net {so['net']:+d}, m khác nhau = {m_diff}, σ = {fmt(sigma(m_diff))}")
+        extra.append(f"- secondary: {variant} vs. {other} on {so['n']} shared questions: {so['up']} up / {so['down']} down,"
+                     f" net {so['net']:+d}, m_diff = {m_diff}, sigma = {fmt(sigma(m_diff))}")
     ev_b, ev_v = evidence(processed or rows, base_ctx, gold), evidence(processed or rows, var_ctx, gold)
     lines = [f"Variant: {variant} ({VARIANTS[variant]}"
-             + (f" + rerank={RERANK[variant]}" if variant in RERANK else "") + f") · mốc so sánh: {base_name}",
-             f"Stage: {stage} ({len(processed)}/{len(rows)} câu; một lượt sinh seed {SEED} × một lượt chấm; bằng chứng sàng lọc, không phải kết luận H1–H3)",
+             + (f" + rerank={RERANK[variant]}" if variant in RERANK else "") + f") · baseline: {base_name}",
+             f"Stage: {stage} ({len(processed)}/{len(rows)} questions; 1 generation seed {SEED} x 1 judge pass; screening evidence only)",
              "Retrieval:",
-             f"- chunk đáp án giữ: {fmt(ev_b['retention'], 1)}% → {fmt(ev_v['retention'], 1)}% · câu đủ đáp án: {fmt(ev_b['full'], 1)}% → {fmt(ev_v['full'], 1)}% ({ev_v['questions']} câu có evidence)",
-             f"- token context trung vị: {fmt(eff['tokens_base'], 0)} → {fmt(eff['tokens_var'], 0)}",
-             f"- truy hồi trung vị: {fmt(eff['retrieval_ms_base'], 1)} → {fmt(eff['retrieval_ms_var'], 1)} ms",
-             f"- context đổi so với mốc {base_name}: {m_total}/{len(rows)} câu (câu không đổi dùng lại câu trả lời + phán quyết của mốc)",
+             f"- chunk retention: {fmt(ev_b['retention'], 1)}% -> {fmt(ev_v['retention'], 1)}% · full-evidence: {fmt(ev_b['full'], 1)}% -> {fmt(ev_v['full'], 1)}% ({ev_v['questions']} labelled questions)",
+             f"- median context tokens: {fmt(eff['tokens_base'], 0)} -> {fmt(eff['tokens_var'], 0)}",
+             f"- median retrieval: {fmt(eff['retrieval_ms_base'], 1)} -> {fmt(eff['retrieval_ms_var'], 1)} ms",
+             f"- contexts changed vs. {base_name}: {m_total}/{len(rows)} questions (unchanged questions reuse baseline answer + verdict)",
              *qa_lines(s, gens, judges, gens_total, judges_total, extra),
              "Sequential gates:", *[f"- {x}" for x in batch_log],
-             "Safety:", *[f"- {'ĐẠT' if ok else 'TRƯỢT'}: {k}" for k, ok in checks.items()],
-             "Decision: " + {"PROMOTE": "CONTINUE TO DEV200" if stage == "canary" else "FINALIST (chờ duyệt tầng D)",
-                             "STOP": "STOP", "INVALID": "INVALID (thiếu phán quyết > 1% — chạy lại để chấm bù)"}.get(decision, str(decision)),
+             "Safety:", *[f"- {'PASS' if ok else 'FAIL'}: {k}" for k, ok in checks.items()],
+             "Decision: " + {"PROMOTE": "CONTINUE TO DEV200" if stage == "canary" else "FINALIST (pending Stage D approval)",
+                             "STOP": "STOP", "INVALID": "INVALID (missing verdicts > 1% -- rerun to fill)"}.get(decision, str(decision)),
              savings_line(gens_total, judges_total)]
     write_report(vdir, stage, {"stage": stage, "decision": decision, "processed": len(processed), "m_total": m_total,
                                "summary": s, "safety": checks, "efficiency": eff, "batches": batch_log,
@@ -617,7 +608,7 @@ async def main():
     ap.add_argument("--variant", required=True, choices=sorted(VARIANTS))
     ap.add_argument("--stage", required=True, choices=["offline", "canary", "dev"])
     ap.add_argument("--base", default="v3", choices=sorted(BASES),
-                    help="mốc so sánh cho canary/dev; CE1 phải dùng b2 để chỉ đổi MỘT biến")
+                    help="reference baseline for canary/dev; CE1 must use b2 to isolate one variable")
     own, rest = ap.parse_known_args()
     sys.argv = [sys.argv[0]] + rest
     from gemini_common import build_rag, get_args
@@ -625,7 +616,7 @@ async def main():
     gold = gold_map()
     if own.variant == "v3":
         if own.stage == "offline":
-            sys.exit("V3 là mốc; tầng offline chỉ chạy cho biến thể")
+            sys.exit("V3 is the baseline; offline stage runs for variants only")
         await freeze(rag, question_set(own.stage), own.stage, gold)
     elif own.stage == "offline":
         await stage_offline(rag, own.variant, gold)

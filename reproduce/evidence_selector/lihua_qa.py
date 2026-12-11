@@ -102,21 +102,21 @@ def summary(out,spec,contexts,error=None):
         for a in ARMS:row[a+'_verdict']=judged[i,a]['verdict'];row[a+'_prediction']=answers[i,a]['prediction']
         table.append(row)
     csvfile(out/'paired_results.csv',table,['id','question','type','gold',*[f'{a}_{x}' for a in ARMS for x in ('verdict','prediction')]])
-    md=['# LiHua20: model MiniLM-MLP vs baseline không RECOMP/RRF','',
-        f"Trạng thái: {result['status']}, {len(ids)}/20 cặp. Qwen2.5-3B sinh mới cả hai arm, DeepSeek-flash chấm1lượt.",'',
-        '| Arm | Đúng | Sai | Neither | ACC | ERR | Neither |','|---|---:|---:|---:|---:|---:|---:|']
+    md=['# LiHua20: MiniLM-MLP model vs. baseline without RECOMP/RRF','',
+        f"Status: {result['status']}, {len(ids)}/20 pairs. Qwen2.5-3B fresh generation for both arms, DeepSeek-flash 1 pass.",'',
+        '| Arm | Accurate | Error | Neither | ACC | ERR | Neither |','|---|---:|---:|---:|---:|---:|---:|']
     for a,r in rates.items():
         if not r['n']:continue
         c=r['counts'];md.append(f"| {a} | {c['accurate']} | {c['error']} | {c['neither']} | {r['ACC']:.1f}% | {r['ERR']:.1f}% | {r['neither']:.1f}% |")
-    p=paired;md+=['',f"ACC: {p['accurate']['became_label']} lên/{p['accurate']['ceased_label']} xuống, p={p['accurate']['p_exact']:.6g}.",
-        f"ERR: {p['error']['ceased_label']} lỗi được sửa/{p['error']['became_label']} lỗi mới, p={p['error']['p_exact']:.6g}.",'',
-        'Cùng pool C0+source-time, P0/parser/Entities, prompt, Qwen settings và4000 token nội dung Sources. '
-        'Model seed13 train FriendsQA, không train/tune trên LiHua. Chỉ thay phần chọn nội dung bằng MLP+ngữ cảnh liền kề. '
-        'Nguồn context từ retrieval đã đóng băng; baseline20 khớp native lịch sử. '
-        'Câu hỏi20 đã xem nhiều, không phải holdout sạch; một lượt sinh/chấm còn nhiễu. Không gộp output DeepSeek sinh trước đó. '
-        'Đây là kiểm tra chuyển miền/pipeline tổng thể, chưa cô lập gain của learned head với packing/adjacency, chưa chứng minh contribution graph.',
-        f"DeepSeek mới={len(receipts)} receipts, peak estimate=${result['new_judge_peak_estimate_usd']:.6f}. Ledger chung không reset hoặc tăng trần. Chi phí Qwen phục vụ không được endpoint báo."]
-    if error:md+=['','Dừng: '+error]
+    p=paired;md+=['',f"ACC: {p['accurate']['became_label']} up/{p['accurate']['ceased_label']} down, p={p['accurate']['p_exact']:.6g}.",
+        f"ERR: {p['error']['ceased_label']} errors fixed/{p['error']['became_label']} new errors, p={p['error']['p_exact']:.6g}.",'',
+        'Same C0+source-time pool, P0/parser/Entities, prompt, Qwen settings and 4000-token Sources budget. '
+        'Seed-13 model trained on FriendsQA, not trained/tuned on LiHua. Only content selection replaced by MLP + adjacent context. '
+        'Context source from frozen retrieval; baseline20 matches historical native. '
+        'The 20 questions were inspected previously (not a clean holdout); single generation/judge pass has variance. '
+        'This is an overall domain-transfer/pipeline check, not an isolated ablation of the learned head or graph contribution.',
+        f"New DeepSeek={len(receipts)} receipts, peak estimate=${result['new_judge_peak_estimate_usd']:.6f}. Shared ledger not reset or raised. Qwen serving cost not reported by endpoint."]
+    if error:md+=['','Stopped: '+error]
     (out/'REPORT.md').write_text('\n'.join(md)+'\n');return result
 
 

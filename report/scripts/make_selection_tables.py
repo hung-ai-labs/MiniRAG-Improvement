@@ -19,14 +19,14 @@ def number(value, digits=2):
 
 def write_experiment_details(lihua_report, multihop_report):
     seeds = ("101", "202", "303")
-    kinds = {"inference": "Suy luận", "comparison": "So sánh",
-             "temporal": "Thời gian", "null": "Thiếu thông tin"}
+    kinds = {"inference": "Inference", "comparison": "Comparison",
+             "temporal": "Temporal", "null": "Null"}
     with (MULTIHOP / "test/SET_s101/judge_gemini35/per_question.csv").open(encoding="utf-8-sig", newline="") as f:
         counts = Counter(row["Type"] for row in csv.DictReader(f))
     if set(counts) != set(kinds) or sum(counts.values()) != multihop_report["n"]:
         raise ValueError("Question types do not cover the evaluation set")
     by_type = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}\toprule",
-               r"Loại câu hỏi & $n$ & C0 & ST$-$C0 & F$-$ST & CE$-$F & SET$-$CE\\\midrule"]
+               r"Question type & $n$ & C0 & ST$-$C0 & F$-$ST & CE$-$F & SET$-$CE\\\midrule"]
     for kind, label in kinds.items():
         acc = [mean(multihop_report["seeds"][s]["by_type"][kind]["quality"][arm]["accurate"]
                     for s in seeds) for arm, _ in ARMS]
@@ -42,12 +42,12 @@ def write_experiment_details(lihua_report, multihop_report):
         ("mhr_set_20261117", "SET_vs_CE"),
     ]
     paired = [r"\begin{tabular}{lrrr}\toprule",
-              r"Bước so sánh & Seed 101 & Seed 202 & Seed 303\\\midrule"]
+              r"Comparison & Seed 101 & Seed 202 & Seed 303\\\midrule"]
     forest = [r"\begin{tikzpicture}[x=0.85cm,y=0.5cm,font=\small]",
               r"\draw[dashed,gray] (0,0.3)--(0,12.8);"]
     for group, (directory, comparison) in enumerate(comparisons):
         reports = json.loads((REVIEW / directory / "RESULTS.json").read_text(encoding="utf-8"))["seeds"]
-        label = comparison.replace("_vs_", " so với ")
+        label = comparison.replace("_vs_", " vs. ")
         cells = []
         for index, seed in enumerate(seeds):
             result = reports[seed][comparison]
@@ -67,7 +67,7 @@ def write_experiment_details(lihua_report, multihop_report):
                    r"\end{tikzpicture}"])
     evidence = [r"\begin{tabular}{lrrrr}\toprule",
                 r"& LiHua & \multicolumn{3}{c}{MultiHop-RAG}\\",
-                r"Cấu hình & Đủ (câu) & Recall (\%) & Đủ (\%) & Token TB\\\midrule"]
+                r"Config. & Full (qs.) & Recall (\%) & Full (\%) & Mean tokens\\\midrule"]
     for arm, alias in ARMS:
         per_seed = [multihop_report["seeds"][seed] for seed in seeds]
         micro = 100 * mean(s["evidence_recall"][arm]["micro"] for s in per_seed)
@@ -84,7 +84,7 @@ def main():
     lihua = json.loads(LIHUA.read_text(encoding="utf-8"))["table"]["all"]
     multihop = json.loads((MULTIHOP / "RESULTS.json").read_text(encoding="utf-8"))["generation_mean_sd"]
     lines = [r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}\toprule",
-             r"\textbf{Cấu hình} & \multicolumn{2}{c}{\textbf{LiHua-World}} & \multicolumn{2}{c}{\textbf{MultiHop-RAG}}\\",
+             r"\textbf{Configuration} & \multicolumn{2}{c}{\textbf{LiHua-World}} & \multicolumn{2}{c}{\textbf{MultiHop-RAG}}\\",
              r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
              r" & ACC $\uparrow$ & ERR $\downarrow$ & ACC $\uparrow$ & ERR $\downarrow$\\\midrule"]
     for key, alias in ARMS:
@@ -111,9 +111,9 @@ def main():
             cells = [cell.strip() for cell in line.strip("|").split("|")]
             data[cells[0]] = (cells[-2].replace("%", r"\%").replace(".", ","), float(cells[-1]))
     before, after = data["C0+ST+F+CE"], data["C0+ST+F+CE+set"]
-    cost = (f"Trên MultiHop-RAG, SET giảm số token nguồn trung bình từ {number(before[1], 1)} "
-            f"xuống {number(after[1], 1)} ({number(100 * (1 - after[1] / before[1]), 1)}\\%). "
-            f"Tỷ lệ câu đủ bằng chứng chuyển từ {before[0]} xuống {after[0]}.")
+    cost = (f"On MultiHop-RAG, SET reduces mean source tokens from {number(before[1], 1)} "
+            f"to {number(after[1], 1)} ({number(100 * (1 - after[1] / before[1]), 1)}\\%). "
+            f"Full-evidence coverage moves from {before[0]} to {after[0]}.")
     (OUTPUT / "selection_cost.tex").write_text(cost + "\n", encoding="utf-8")
 
 

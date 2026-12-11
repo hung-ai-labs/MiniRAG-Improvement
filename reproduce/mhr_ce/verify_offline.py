@@ -55,7 +55,7 @@ def main():
     # Exercise CSV quoting, CRLF, Unicode and source numbering while proving
     # that the Entities and trailing context bytes survive a replacement.
     from minirag.utils import list_of_list_to_csv
-    chunks = {'a': {'content': 'alpha, "quoted"\nsecond line'}, 'b': {'content': 'Tiếng Việt'}}
+    chunks = {'a': {'content': 'alpha, "quoted"\nsecond line'}, 'b': {'content': 'café naïve'}}
     prefix, suffix = 'Entities stay byte-identical\r\n-----Sources-----\n```csv\n', '\n```\nTAIL\r\n'
     ctx = prefix + list_of_list_to_csv([['id', 'content'], [0, chunks['a']['content']]]) + suffix
     assert run.rebuild(ctx, ['a'], chunks).encode() == ctx.encode()

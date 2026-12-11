@@ -1266,10 +1266,9 @@ async def path2chunk(
                 v["Path"].append(id[0])
             # v['Path'] = count_dict.most_common(max_chunks)#[]
         else:
-            # path2chunk-fix: node_chunk_id cộng dồn điểm của MỌI đường đi (dòng trên),
-            # nhưng upstream lại chọn theo count_dict -- chỉ là điểm của đường CUỐI
-            # trong vòng lặp, thứ tự do đồ thị trả về. Bản đúng nằm sẵn trong comment
-            # bên dưới. MINIRAG_PATH2CHUNK_FIX=1 bật bản sửa; mặc định giữ upstream.
+            # path2chunk-fix: node_chunk_id accumulates scores across ALL paths (above),
+            # whereas upstream selected by count_dict -- only the LAST path in iteration order.
+            # MINIRAG_PATH2CHUNK_FIX=1 enables the fix; default preserves upstream behavior.
             picked = (node_chunk_id
                       if score_flow or os.environ.get("MINIRAG_PATH2CHUNK_FIX", "0") == "1"
                       else count_dict)
@@ -1294,11 +1293,10 @@ def scorednode2chunk(input_dict, values_dict):
 
 
 def _knee_keep(scores):
-    """Số chunk giữ lại: cắt tại chỗ điểm tụt mạnh nhất (tỷ lệ s[i]/s[i+1] lớn nhất).
+    """Number of chunks to keep: cut at the steepest score drop (largest s[i]/s[i+1] ratio).
 
-    Không có tham số tự do -- ranh giới do chính phân bố điểm của từng câu quyết định,
-    nên số chunk co giãn theo câu hỏi thay vì một con số cố định. Chốt 13/09/2026
-    trước khi đo trên 637 câu.
+    Parameter-free -- the boundary adapts to each question's score distribution
+    rather than a fixed count (frozen 2026-09-13).
     """
     s = [x for x in scores if x > 0]
     if len(s) < 2:
@@ -1307,8 +1305,8 @@ def _knee_keep(scores):
 
 
 def _rrf_fuse(*rankings, k=60):
-    """Reciprocal rank fusion (Cormack et al., 2009). k=60 là hằng số mặc định của
-    bài gốc, không tinh chỉnh. Hoà điểm giữ thứ tự xuất hiện: bảng đầu tiên trước."""
+    """Reciprocal rank fusion (Cormack et al., 2009). k=60 is the paper default, untuned.
+    Ties preserve appearance order (earlier ranking first)."""
     sc = defaultdict(float)
     for rk in rankings:
         for i, cid in enumerate(rk):
@@ -1320,10 +1318,10 @@ _BM25_INDEX = {}
 
 
 def _bm25_index(text_chunks_db):
-    """Chỉ mục BM25 dựng một lần trong bộ nhớ từ kho chunk; không ghi gì vào index."""
+    """In-memory BM25 index built once from the chunk store; writes nothing to disk."""
     data = getattr(text_chunks_db, "_data", None)
     if data is None:
-        raise RuntimeError("BM25 cần kho chunk dạng JsonKVStorage (thuộc tính _data)")
+        raise RuntimeError("BM25 requires JsonKVStorage chunk store (_data attribute)")
     key = getattr(text_chunks_db, "_file_name", id(text_chunks_db))
     idx = _BM25_INDEX.get(key)
     if idx is None or len(idx.ids) != len(data):
@@ -1335,9 +1333,9 @@ _KW_CACHE = {}
 
 
 async def _keyword_llm(use_model_func, kw_prompt):
-    """MINIRAG_KW_CACHE=<jsonl>: CHỈ cho chế độ sàng lọc tất định (ROADMAP, tầng A-C). Đầu ra parser từ khoá
-    được cache theo sha256 của prompt để mọi biến thể dùng chung một lần rút; MINIRAG_KW_CACHE_ONLY=1 cấm gọi
-    LLM khi thiếu (tầng offline chạy CPU thuần). Không đặt biến thì hành vi như upstream."""
+    """MINIRAG_KW_CACHE=<jsonl>: deterministic keyword-parser cache keyed by prompt SHA-256
+    so all variants share one extraction pass; MINIRAG_KW_CACHE_ONLY=1 forbids LLM calls on
+    cache miss (CPU-only offline mode). Unset = upstream behavior."""
     path = os.environ.get("MINIRAG_KW_CACHE", "").strip()
     if not path:
         return await use_model_func(kw_prompt)
@@ -1354,7 +1352,7 @@ async def _keyword_llm(use_model_func, kw_prompt):
     key = hashlib.sha256(kw_prompt.encode("utf-8")).hexdigest()
     if key not in cache:
         if os.environ.get("MINIRAG_KW_CACHE_ONLY", "") == "1":
-            raise RuntimeError(f"thiếu đầu ra parser trong cache {path} (MINIRAG_KW_CACHE_ONLY=1)")
+            raise RuntimeError(f"missing keyword-parser output in cache {path} (MINIRAG_KW_CACHE_ONLY=1)")
         result = await use_model_func(kw_prompt)
         cache[key] = result
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -1410,8 +1408,8 @@ def kwd2chunk(ent_from_query_dict, chunks_ids, chunk_nums, *, scores_out=None):
     if scores_out is not None:
         scores_out.update(final_chunk)
     ranked = final_chunk.most_common(chunk_nums)
-    # MINIRAG_CHUNK_CUT=knee: giữ tới vách điểm thay vì cả chunk_nums chunk. A1 (cắt
-    # theo token) vẫn áp phía sau như trần an toàn cho cửa sổ model.
+    # MINIRAG_CHUNK_CUT=knee: keep up to the score knee instead of all chunk_nums chunks.
+    # A1 (token truncation) still applies downstream as a safety cap for the context window.
     if os.environ.get("MINIRAG_CHUNK_CUT", "") == "knee":
         ranked = ranked[: _knee_keep([sc for _, sc in ranked])]
     for i in ranked:
@@ -1635,7 +1633,7 @@ async def _build_mini_query_context(
     }
     candidate_reasoning_path = {**long_path_entries, **top_short_path_dict}
     
-    # TV1 Hook: Cắt tỉa đường đi (P1)
+    # Path pruning hook (P1)
     _path_prune = os.environ.get("MINIRAG_PATH_PRUNE", "").strip()
     if _path_prune:
         from minirag.path_rerank import prune_reasoning_paths
@@ -1653,7 +1651,7 @@ async def _build_mini_query_context(
         _p2_trace["answer_type_sha256"] = hashlib.sha256(json.dumps(maybe_answer_list).encode()).hexdigest()
     imp_ents = imp_ents + maybe_answer_list
     
-    # TV1 Hook: Chấm điểm đường đi có trọng số (P2)
+    # Weighted path scoring hook (P2)
     _path_score = os.environ.get("MINIRAG_PATH_SCORE", "").strip()
     if _graph_flow_mode:
         scored_reasoning_path = None
@@ -1730,8 +1728,8 @@ async def _build_mini_query_context(
                 scored_edged_reasoning_path, pairs_append = edge_vote_path(
                     scored_reasoning_path, goodedge
                 )
-    # Chỉ để trưng ra trong demo/chẩn đoán: path2chunk ở dưới GHI ĐÈ v["Path"] bằng danh sách
-    # chunk id, nên đường đi theo node chỉ còn tồn tại ở đây. Chụp lại trước khi mất.
+    # Diagnostics/demo only: path2chunk below overwrites v["Path"] with chunk IDs,
+    # so capture the node-level paths here before they are overwritten.
     _paths_snap = {}
     if os.environ.get("MINIRAG_CONTEXT_LOG", "").strip():
         for _n, _v in scored_edged_reasoning_path.items():
@@ -1831,24 +1829,8 @@ async def _build_mini_query_context(
             knowledge_graph_inst._graph, _metadata_sidecar,
             _metadata_arm, limit=int(query_param.top_k / 2),
             feature_flags=_metadata_sidecar.get('feature_flags'))
-    # MINIRAG_CHUNK_FUSION=rrf: kwd2chunk chỉ xếp hạng chunk NẰM TRÊN đường đi đồ thị;
-    # chunks_ids (vector thuần trên câu hỏi gốc) chỉ được cộng điểm thưởng x10 nếu
-    # trùng đầu một đường, nên chunk vector tìm được mà không nằm trên đường nào thì
-    # không bao giờ vào context. Chẩn đoán dev 200 (Evidence làm nhãn): top-30 vector
-    # chứa 87,0% chunk đáp án, xếp hạng đồ thị sau A1@4000 chỉ giữ 47,3%. Trộn hai bảng
-    # bằng RRF giữ 66,7% (40 câu lên / 7 xuống, p<0,0001) với cùng ngân sách token.
-    # A1 vẫn cắt phía sau như cũ.
-    #
-    # MINIRAG_CHUNK_FUSION=vector: ablation của V3 -- bỏ hẳn xếp hạng đồ thị cho Sources,
-    # dùng nguyên top-30 vector theo thứ tự cosine. Mô phỏng dev 200 cho vector thuần giữ
-    # 71,5% chunk đáp án, NHIỀU HƠN RRF (66,7%), nên phải đo xem lợi ích của V3 là do trộn
-    # hay chỉ do thêm vector. Còn lại giữ nguyên như V3: bảng Entities vẫn từ đồ thị,
-    # kwd2chunk vẫn chạy, và câu đồ thị không ra node/cạnh vẫn trả None ở dưới.
-    #
-    # MINIRAG_CHUNK_FUSION=rrf_bm25 (B1) / vector_bm25 (B2): thêm bảng xếp hạng BM25 trên NGUYÊN câu hỏi
-    # (minirag/bm25.py, đặc tả chốt trong ROADMAP trước khi có code). B1 = RRF(đồ thị, vector, BM25) khác V3
-    # đúng một bảng; B2 = RRF(vector, BM25) khác vector thuần đúng BM25 và khác B1 đúng đồ thị. Probe dev 200:
-    # chunk đáp án giữ sau A1 66,7% -> 75,8% (B1) / 86,0% (B2), cùng ngân sách token.
+    # MINIRAG_CHUNK_FUSION=rrf / vector / rrf_bm25 (B1) / vector_bm25 (B2):
+    # Experimental chunk-fusion modes (off by default). A1@4000 truncation still applies downstream.
     fusion = os.environ.get("MINIRAG_CHUNK_FUSION", "")
     leef_mode = os.environ.get("MINIRAG_LEEF", "").strip()
     leef_trace = None
@@ -1880,7 +1862,7 @@ async def _build_mini_query_context(
     elif fusion == "vector_bm25":
         final_chunk_id = _rrf_fuse(chunks_ids, bm25_ids)
     elif fusion:
-        raise ValueError(f"MINIRAG_CHUNK_FUSION không hợp lệ: {fusion!r}")
+        raise ValueError(f"Invalid MINIRAG_CHUNK_FUSION: {fusion!r}")
 
     if not len(results_node) and not (_time_anchors and final_chunk_id):
         return None
@@ -1905,10 +1887,8 @@ async def _build_mini_query_context(
         if len(leef_texts) != len(final_chunk_id):
             raise ValueError("LEEF candidate text is missing from the index")
 
-    # CHẾ ĐỘ THÍ NGHIỆM — xếp lại bằng cross-encoder. TẮT MẶC ĐỊNH (MINIRAG_RERANK rỗng => không chạy gì).
-    # Bật: MINIRAG_RERANK=ce1. Chỉ đổi THỨ TỰ đúng tập ứng viên trên; A1 bên dưới, BM25, vector, RRF, ngân sách
-    # token và prompt đều không đổi. Đăng ký trước: reproduce/rerank/preregistration/CE1_cross_encoder_pretrained.md.
-    # Hỏng thì NÉM LỖI — một lượt thí nghiệm không được âm thầm quay về B2, vì như vậy là nhiễm bẩn số liệu.
+    # EXPERIMENTAL: cross-encoder reranking. OFF by default (MINIRAG_RERANK unset).
+    # Reorders the candidate set only; raises loudly on failure rather than falling back silently.
     _rr = os.environ.get("MINIRAG_RERANK", "").strip()
     _rr_ms, _pre_rr = None, None
     if _rr:
@@ -2018,12 +1998,12 @@ async def _build_mini_query_context(
 ```
 """
     if _ctx_log:
-        # Trường bổ sung cho kiểm toàn vẹn và sàng lọc (ROADMAP): tính lại A1(RRF(...)) offline từ graph_ids /
+        # Extra fields for integrity checks and offline screening (recompute A1(RRF) from graph_ids /
         if _source_event_trace is not None:
             _rec['source_event_time'] = _source_event_trace
         if _metadata_trace is not None:
             _rec['graph_metadata'] = _metadata_trace
-        # vector_ids / bm25_ids, và so sha256 context để tái dùng câu trả lời khi đầu vào generator không đổi.
+        # vector_ids / bm25_ids, and compare context_sha256 to reuse unchanged answers).
         _rec.update({
             "fusion": fusion,
             "chunk_ids": kept_ids,
@@ -2034,9 +2014,8 @@ async def _build_mini_query_context(
             "graph_seeds": _n_seeds,
             "graph_paths": _n_paths,
             "retrieval_ms": round(1000 * (time.perf_counter() - _t0), 2),
-            # Chỉ để trưng ra trong demo/chẩn đoán: thực thể câu hỏi, bảng Entities thật sự
-            # vào context, và vài đường đi của các thực thể điểm cao nhất. Không trường nào
-            # trong số này quay lại pipeline, nên context_sha256 ở trên không đổi.
+            # Diagnostics/demo only: query entities, actual Entities table in context,
+            # and top-scoring entity paths. Never fed back into the pipeline.
             "query_entities": [str(e) for e in ent_from_query],
             "entities_used": [[str(r[0]), float(r[1])] for r in entites_section_list[1:]],
             "paths": [
@@ -2074,7 +2053,7 @@ async def _build_mini_query_context(
                 for name, entry in scored_edged_reasoning_path.items()
             }
         if _rr:
-            # chỉ ghi khi chế độ thí nghiệm bật — bản ghi của B2 giữ nguyên đúng các trường cũ
+            # only logged when experimental rerank mode is active
             _rec["rerank"] = _rr
             _rec["rerank_ms"] = round(_rr_ms, 2)
             _rec["pre_rerank_ids"] = _pre_rr
@@ -2103,8 +2082,8 @@ async def minirag_query(  # MiniRAG
     kw_prompt_temp = PROMPTS["minirag_query2kwd"]
     TYPE_POOL, TYPE_POOL_w_CASE = await knowledge_graph_inst.get_types()
     if os.environ.get("MINIRAG_KW_CACHE", "").strip():
-        # get_types() trả list(set): thứ tự đổi theo PYTHONHASHSEED, nên prompt và khoá cache đổi ở mỗi tiến trình.
-        # Chế độ sàng lọc cần prompt cố định; không đặt biến thì giữ nguyên hành vi upstream.
+        # get_types() returns list(set), whose order varies with PYTHONHASHSEED and changes prompt cache keys.
+        # Deterministic screening needs a fixed prompt; unset preserves upstream behavior.
         TYPE_POOL = sorted(TYPE_POOL)
     kw_prompt = kw_prompt_temp.format(query=query, TYPE_POOL=TYPE_POOL)
     result = await _keyword_llm(use_model_func, kw_prompt)

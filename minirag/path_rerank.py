@@ -1,7 +1,6 @@
-"""Module cắt tỉa (P1) và chấm điểm có trọng số (P2) cho đường đi trong đồ thị.
-Được phát triển bởi Thành viên 1 theo đặc tả docs/phan-cong/THANH_VIEN_1_CAT_TIA_DUONG_DI.md.
+"""Graph path pruning (P1) and weighted path scoring (P2).
 
-Khi không đặt biến môi trường nào, module này không được gọi và hành vi MiniRAG giữ nguyên 100%.
+When no environment flags are set, this module is not invoked and MiniRAG behaves identically to upstream.
 """
 import os
 import copy
@@ -10,8 +9,8 @@ from collections import Counter
 
 def prune_reasoning_paths(candidate_reasoning_path, mode="default"):
     """
-    P1 -- Cắt tỉa đường đi 2-hop (Efficiency).
-    Giảm ~80% số đường và hơn 82% thời gian truy hồi.
+    P1 -- 2-hop path pruning (efficiency).
+    Reduces path count by ~80% and retrieval time by >82%.
     """
     if not mode or mode == "0":
         return candidate_reasoning_path
@@ -46,13 +45,13 @@ def prune_reasoning_paths(candidate_reasoning_path, mode="default"):
 
 def score_reasoning_paths_weighted(candidate_reasoning_path, maybe_answer_list, mode="default"):
     """
-    P2 -- Chấm điểm đường đi có trọng số (Quality).
-    
-    Thay vì chỉ đếm cứng số node (count 0/1/2) như cal_path_score_list gốc,
-    P2 kết hợp:
-      1. Độ tương đồng thực thể khởi đầu với câu hỏi (seed score).
-      2. Ưu tiên đường ngắn (1-hop) để hạn chế trôi ngữ nghĩa.
-      3. Thưởng điểm node thuộc kiểu câu trả lời (maybe_answer_list).
+    P2 -- Weighted path scoring (quality).
+
+    Instead of unweighted node counts (0/1/2) as in upstream cal_path_score_list,
+    P2 combines:
+      1. Seed entity similarity score to the question.
+      2. Preference for shorter (1-hop) paths to limit semantic drift.
+      3. Bonus for nodes matching the predicted answer type (maybe_answer_list).
     """
     if not mode or mode == "0":
         return candidate_reasoning_path
@@ -66,16 +65,16 @@ def score_reasoning_paths_weighted(candidate_reasoning_path, maybe_answer_list, 
         scores = {}
         
         for p in paths:
-            # 1. Đếm số node đúng kiểu câu trả lời
+            # 1. Count nodes matching the predicted answer type
             ans_count = sum(1 for elem in p if elem in maybe_answer_set)
             
-            # 2. Phạt nhẹ đường dài (2-hop) nếu không có answer node để giảm nhiễu
+            # 2. Mildly penalise 2-hop paths without an answer node to reduce noise
             length_factor = 1.2 if len(p) <= 2 else 1.0
             
-            # 3. Điểm kết hợp trọng số
+            # 3. Weighted combined score
             path_weight = (ans_count * 2.0 + 1.0) * length_factor * (1.0 + seed_score)
             
-            # Lưu điểm ở định dạng tương thích với edge_vote_path (phần tử đầu là điểm node)
+            # Store score in the format expected by edge_vote_path (first element is node score)
             scores[p] = [path_weight]
             
         scored[k] = {"Score": seed_score, "Path": scores}

@@ -1,16 +1,16 @@
-"""Kiểm sức khoẻ một index MiniRAG ngay sau khi dựng (dataset bất kỳ, SLM bất kỳ). 0 API.
+"""Check the health of a MiniRAG index immediately after indexing (any dataset, any SLM). 0 API calls.
 
-Đếm các chunk không trích được thực thể nào, chia theo độ dài chunk. Đây là triệu chứng của
-lỗi LongRoPE khi phục vụ Phi-3.5 trên vLLM (xem modal_slm_phi.py). Lỗi đánh vào chunk dài
-trước, vì prompt trích xuất của chúng vượt mốc 4.096 vị trí.
+Counts chunks with zero extracted entities, broken down by chunk length. This detects the
+LongRoPE bug when serving Phi-3.5 on vLLM (see modal_slm_phi.py), which hits long chunks
+first because their extraction prompts exceed 4,096 positions.
 
     python -m reproduce.index_health ./LiHua-World-phi-ropefix
-    python -m reproduce.index_health ./my-new-index --max-zero 0.05   # exit 1 nếu > 5% chunk rỗng
+    python -m reproduce.index_health ./my-new-index --max-zero 0.05   # exit 1 if > 5% empty chunks
 
-Số đo trên LiHua-World:
-    Phi, server gốc (lỗi)     167/516 chunk rỗng (32%); chunk >= 800 token: 85/116 rỗng  (lúc chẩn đoán, index đã huỷ)
-    Phi, server đã vá           4/516 rỗng (0,8%); chunk >= 800 token: 3/116
-    Qwen2.5-3B                  9/514 rỗng (1,8%)
+LiHua-World reference numbers:
+    Phi, unpatched server     167/516 empty chunks (32%); >= 800 tokens: 85/116 empty (discarded)
+    Phi, patched server         4/516 empty (0.8%); >= 800 tokens: 3/116
+    Qwen2.5-3B                  9/514 empty (1.8%)
 """
 import argparse
 import json
@@ -46,19 +46,19 @@ def health(workdir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('workdir')
-    ap.add_argument('--max-zero', type=float, default=0.05, help='tỷ lệ chunk rỗng tối đa chấp nhận (mặc định 5%%)')
+    ap.add_argument('--max-zero', type=float, default=0.05, help='max acceptable empty-chunk ratio (default 5%%)')
     a = ap.parse_args()
     h = health(a.workdir)
     rate = h['zero_entity_chunks'] / max(h['chunks'], 1)
-    print(f"{a.workdir}: {h['chunks']} chunk, {h['nodes']} node, {h['edges']} cạnh, "
-          f"{h['zero_entity_chunks']} chunk không có thực thể ({100 * rate:.1f}%)")
+    print(f"{a.workdir}: {h['chunks']} chunks, {h['nodes']} nodes, {h['edges']} edges, "
+          f"{h['zero_entity_chunks']} empty-entity chunks ({100 * rate:.1f}%)")
     for lo, hi, n, z in h['by_length']:
         label = f'>= {lo}' if hi > 10 ** 8 else f'{lo}-{hi}'
-        print(f'  chunk {label:>8} token: {z}/{n} rỗng')
+        print(f'  chunk {label:>8} tokens: {z}/{n} empty')
     long_n, long_z = h['by_length'][-1][2:]
     if rate > a.max_zero or (long_n and long_z / long_n > 2 * a.max_zero):
-        print('CẢNH BÁO: index yếu. Nếu là Phi-3 / Phi-3.5 trên vLLM, kiểm tra server đã bật ROPE_FIX '
-              '(reproduce/modal_slm_phi.py, hoặc reproduce/phi_longrope_fix.py khi tự chạy vLLM).')
+        print('WARNING: sparse index. If serving Phi-3 / Phi-3.5 on vLLM, verify ROPE_FIX is enabled '
+              '(reproduce/modal_slm_phi.py, or reproduce/phi_longrope_fix.py for self-hosted vLLM).')
         sys.exit(1)
     print('OK')
 

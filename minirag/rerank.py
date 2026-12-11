@@ -1,15 +1,11 @@
-"""Chế độ thí nghiệm: xếp lại ứng viên bằng cross-encoder tiền huấn luyện (CE1).
+"""Experimental mode: rerank candidates with a pretrained cross-encoder (CE1).
 
-TẮT MẶC ĐỊNH. Bật bằng MINIRAG_RERANK=ce1. Khi tắt, không một dòng nào ở đây chạy và đường đi B2 không đổi.
+OFF BY DEFAULT. Enabled via MINIRAG_RERANK=ce1. When disabled, no code here runs and B2 is unchanged.
 
-Đăng ký trước: reproduce/rerank/preregistration/CE1_cross_encoder_pretrained.md
-Kết quả offline:  logs/rerank/CE1_KET_QUA.md
-
-Bất biến:
-- chỉ ĐỔI THỨ TỰ đúng tập ứng viên đã nhận; không thêm, không bớt, không đổi BM25 / vector / RRF / A1@4000;
-- không nhãn vàng, không Evidence, không Type, không lời gọi LLM nào;
-- hỏng thì NÉM LỖI. Không được âm thầm quay về B2 trong một lượt thí nghiệm — làm vậy là nhiễm bẩn số liệu.
-  Quay về B2 nghĩa là TẮT CỜ, không phải giấu lỗi bên trong lượt chạy.
+Invariants:
+- Only REORDERS the given candidate set; never adds/drops chunks or modifies BM25 / vector / RRF / A1@4000;
+- Uses no gold labels, Evidence, Type, or LLM calls;
+- Raises on failure rather than silently falling back to B2.
 """
 import os
 import time
@@ -17,9 +13,9 @@ import time
 MODEL = "cross-encoder/ms-marco-MiniLM-L6-v2"
 REVISION = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
 MAXLEN = 512
-# ce1      : xếp lại TOÀN BỘ ứng viên (đăng ký trước CE1).
-# ce1_lite : chỉ xếp lại N_PREFIX ứng viên đầu theo thứ tự RRF; phần còn lại giữ nguyên thứ tự RRF và nằm sau
-#            (đăng ký trước CE4). N = 25 ĐÓNG CỨNG — không phải tham số để chỉnh.
+# ce1      : rerank ALL candidates (pre-registered CE1).
+# ce1_lite : rerank only the top N_PREFIX candidates in RRF order; keep the tail unchanged
+#            (pre-registered CE4). N = 25 is FIXED, not a tunable hyperparameter.
 MODES = ("ce1", "ce1_lite")
 N_PREFIX = {"ce1": None, "ce1_lite": 25}
 
@@ -27,8 +23,8 @@ _STATE = {}
 
 
 def _load():
-    """Nạp state dict vào RAM thay vì mmap: from_pretrained làm tiến trình chết SIGBUS với
-    torch 2.14.0 + transformers 5.16.1 trên macOS arm64 (ghi trong đăng ký trước)."""
+    """Load state dict into RAM instead of mmap: from_pretrained triggers SIGBUS with
+    torch 2.14.0 + transformers 5.16.1 on macOS arm64."""
     if "model" in _STATE:
         return _STATE
     import torch
@@ -42,7 +38,7 @@ def _load():
     model = BertForSequenceClassification(AutoConfig.from_pretrained(path)).eval()
     missing, _ = model.load_state_dict(sd, strict=False)
     if missing:
-        raise RuntimeError(f"CE1: thiếu trọng số {missing}")
+        raise RuntimeError(f"CE1: missing weights {missing}")
     device = os.environ.get("MINIRAG_RERANK_DEVICE", "cpu").strip() or "cpu"
     _STATE.update(torch=torch, tok=tok, model=model.to(device), device=device,
                   batch=int(os.environ.get("MINIRAG_RERANK_BATCH", "32")))
@@ -50,10 +46,10 @@ def _load():
 
 
 def _windows(ids, texts, qlen, tok, cache):
-    """MaxP như đăng ký trước: cửa sổ = 512 - len(q) - 3 wordpiece, bước = cửa sổ // 2, lấy điểm lớn nhất."""
+    """MaxP sliding window: window = 512 - len(q) - 3 wordpieces, stride = window // 2, take max score."""
     w = MAXLEN - qlen - 3
     if w < 32:
-        raise RuntimeError(f"CE1: câu hỏi dài {qlen} wordpiece, không còn chỗ cho chunk")
+        raise RuntimeError(f"CE1: query too long ({qlen} wordpieces), no room for chunk")
     step = max(1, w // 2)
     out = []
     for cid in ids:
@@ -68,7 +64,7 @@ def _windows(ids, texts, qlen, tok, cache):
 
 
 def score(query, ids, texts):
-    """Điểm cross-encoder cho từng chunk. Chỉ đọc câu hỏi và nội dung chunk."""
+    """Cross-encoder score per chunk. Reads only the question and chunk text."""
     s = _load()
     torch, tok, model = s["torch"], s["tok"], s["model"]
     q_ids = tok(query, add_special_tokens=False)["input_ids"]
@@ -85,16 +81,16 @@ def score(query, ids, texts):
         for (cid, _), v in zip(batch, logits.tolist()):
             best[cid] = v if cid not in best else max(best[cid], v)
     if set(best) != set(ids):
-        raise RuntimeError(f"CE1: chấm thiếu chunk — {len(best)}/{len(ids)}")
+        raise RuntimeError(f"CE1: missing chunk scores — {len(best)}/{len(ids)}")
     return best
 
 
 def rerank(mode, query, ids, texts):
-    """Trả (thứ tự mới, mili giây). Hoà điểm giữ nguyên thứ tự RRF đi vào → tất định.
+    """Return (new_order, elapsed_ms). Ties preserve input RRF order (deterministic).
 
-    Mọi lỗi được NÉM RA, không nuốt: một lượt thí nghiệm hỏng phải hỏng to."""
+    Errors are raised loudly rather than swallowed."""
     if mode not in MODES:
-        raise ValueError(f"MINIRAG_RERANK không hợp lệ: {mode!r} (hợp lệ: {MODES})")
+        raise ValueError(f"Invalid MINIRAG_RERANK: {mode!r} (valid: {MODES})")
     t0 = time.perf_counter()
     ids = list(ids)
     n = N_PREFIX[mode]
@@ -103,5 +99,5 @@ def rerank(mode, query, ids, texts):
     pos = {c: i for i, c in enumerate(head)}
     out = sorted(head, key=lambda c: (-s[c], pos[c])) + tail
     if sorted(out) != sorted(ids):
-        raise RuntimeError("CE1: tập ứng viên đã đổi sau khi xếp lại")
+        raise RuntimeError("CE1: candidate set changed after reranking")
     return out, 1000 * (time.perf_counter() - t0)

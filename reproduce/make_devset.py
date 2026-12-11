@@ -59,15 +59,15 @@ def main():
 
     mix = collections.Counter(r.get("Type") for r in picked)
     full_mix = collections.Counter(r.get("Type") for r in rows)
-    print(f"dev set: {len(picked)} câu -> {args.out}  (seed {args.seed})")
+    print(f"dev set: {len(picked)} questions -> {args.out}  (seed {args.seed})")
     for t in sorted(mix):
         print(
             f"  {t:<8} {mix[t]:>3}  ({mix[t]/len(picked):.1%}"
-            f"  vs {full_mix[t]/len(rows):.1%} toàn bộ)"
+            f"  vs {full_mix[t]/len(rows):.1%} full)"
         )
 
     if not os.path.exists(args.scored):
-        print(f"\n(chưa có {args.scored}, bỏ qua baseline)")
+        print(f"\n(missing {args.scored}, skipping baseline)")
         return
 
     with open(args.scored, encoding="utf-8") as f:
@@ -79,12 +79,12 @@ def main():
 
     c = collections.Counter(have)
     n = len(have)
-    print(f"\nBASELINE trên dev set  (n={n}" + (f", thiếu {missing}" if missing else "") + ")")
+    print(f"\nBASELINE on dev set  (n={n}" + (f", missing {missing}" if missing else "") + ")")
     print(f"  accuracy   {c['accurate'] / n:6.2%}   ({c['accurate']})")
     print(f"  error      {c['error'] / n:6.2%}   ({c['error']})")
-    print(f"  không TL   {c['neither'] / n:6.2%}   ({c['neither']})")
+    print(f"  neither    {c['neither'] / n:6.2%}   ({c['neither']})")
 
-    print("\n  theo loại:")
+    print("\n  by type:")
     tmap = {r["Question"]: r.get("Type") for r in picked}
     per = collections.defaultdict(collections.Counter)
     for q, v in verdicts.items():

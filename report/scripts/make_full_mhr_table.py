@@ -117,7 +117,7 @@ def render_single_dataset_table(rows):
         r"\renewcommand{\arraystretch}{1.24}",
         r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}",
         r"\toprule",
-        rf"\textbf{{Cấu hình}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[0]}}}}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[1]}}}}}\\",
+        rf"\textbf{{Configuration}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[0]}}}}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[1]}}}}}\\",
         r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
         r" & \accup\ (\%) & \errdn\ (\%) & \accup\ (\%) & \errdn\ (\%)\\",
         r"\midrule",
@@ -149,7 +149,7 @@ def render_dataset_figure(dataset_title, judge_name, phi_metrics, qwen_metrics, 
         r"\begin{tikzpicture}[x=1cm,y=1cm,font=\small]",
         rf"\definecolor{{qwenCol}}{{named}}{{teal}}",
         # Header banner / shared legend centered across both panels (panel1: 0..5.7, panel2: 7.7..13.4 -> center 6.7)
-        rf"\node[font=\footnotesize\bfseries,text=black!80] at (6.7, {panel_h + 1.32:.2f}) {{{dataset_title} \quad|\quad Giám khảo: \texttt{{{judge_name}}}}};",
+        rf"\node[font=\footnotesize\bfseries,text=black!80] at (6.7, {panel_h + 1.32:.2f}) {{{dataset_title} \quad|\quad Judge: \texttt{{{judge_name}}}}};",
         # Legend row
         rf"\draw[{col_qwen},very thick] (1.35,{panel_h + 0.84:.2f}) -- (2.00,{panel_h + 0.84:.2f});",
         rf"\fill[{col_qwen}] (1.675,{panel_h + 0.84:.2f}) circle (2.2pt);",
@@ -160,12 +160,12 @@ def render_dataset_figure(dataset_title, judge_name, phi_metrics, qwen_metrics, 
         rf"\draw[black!55,semithick] (9.75,{panel_h + 0.84:.2f}) ++(0,-0.11) -- ++(0,0.22);",
         rf"\draw[black!55,semithick] (9.75,{panel_h + 0.84:.2f}) ++(-0.06,0.11) -- ++(0.12,0);",
         rf"\draw[black!55,semithick] (9.75,{panel_h + 0.84:.2f}) ++(-0.06,-0.11) -- ++(0.12,0);",
-        rf"\node[anchor=west,font=\footnotesize,text=black!75] at (9.90,{panel_h + 0.84:.2f}) {{$\pm$ độ lệch chuẩn (3 lượt sinh)}};",
+        rf"\node[anchor=west,font=\footnotesize,text=black!75] at (9.90,{panel_h + 0.84:.2f}) {{$\pm$ SD (3 runs)}};",
     ]
 
     panels = [
-        (0.0, "acc", r"Độ chính xác \accup\ (\%)", acc_cfg, max),
-        (7.7, "err", r"Tỷ lệ lỗi \errdn\ (\%)", err_cfg, min),
+        (0.0, "acc", r"Accuracy \accup\ (\%)", acc_cfg, max),
+        (7.7, "err", r"Error rate \errdn\ (\%)", err_cfg, min),
     ]
 
     for x0, metric, title, cfg, best_fn in panels:
@@ -301,7 +301,7 @@ def render_vertical_two_slm(blocks):
         r"\renewcommand{\arraystretch}{1.24}",
         r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}",
         r"\toprule",
-        rf"\textbf{{Cấu hình}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[0]}}}}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[1]}}}}}\\",
+        rf"\textbf{{Configuration}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[0]}}}}} & \multicolumn{{2}}{{c}}{{\textbf{{{model_names[1]}}}}}\\",
         r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
         r" & \accup\ (\%) & \errdn\ (\%) & \accup\ (\%) & \errdn\ (\%)\\",
     ]
@@ -341,14 +341,14 @@ def mcnemar_exact(up, down):
 
 def render_pairs_two_slm(phi_per_arm_seed):
     qwen_comparisons = [
-        ("mhr_st_20261112", "ST_vs_C0", "ST so với C0"),
-        ("mhr_f_20261114", "F_vs_ST", "F so với ST"),
-        ("mhr_ce_20261116", "CE_vs_F", "CE so với F"),
-        ("mhr_set_20261117", "SET_vs_CE", "SET so với CE"),
+        ("mhr_st_20261112", "ST_vs_C0", "ST vs. C0"),
+        ("mhr_f_20261114", "F_vs_ST", "F vs. ST"),
+        ("mhr_ce_20261116", "CE_vs_F", "CE vs. F"),
+        ("mhr_set_20261117", "SET_vs_CE", "SET vs. CE"),
     ]
     lines = [
         r"\begin{tabular}{llrrr}\toprule",
-        r"Mô hình & Bước so sánh & Seed 101 & Seed 202 & Seed 303\\\midrule",
+        r"Model & Comparison & Seed 101 & Seed 202 & Seed 303\\\midrule",
     ]
     for idx, (directory, key, label) in enumerate(qwen_comparisons):
         reports = json.loads((REVIEW / directory / "RESULTS.json").read_text(encoding="utf-8"))["seeds"]
@@ -362,8 +362,8 @@ def render_pairs_two_slm(phi_per_arm_seed):
         model_cell = r"\multirow{4}{*}{Qwen2.5-3B}" if idx == 0 else ""
         lines.append(" & ".join([model_cell, label, *cells]) + r"\\")
     lines.append(r"\midrule")
-    phi_steps = [("C0", "ST", "ST so với C0"), ("ST", "F", "F so với ST"),
-                 ("F", "CE", "CE so với F"), ("CE", "SET", "SET so với CE")]
+    phi_steps = [("C0", "ST", "ST vs. C0"), ("ST", "F", "F vs. ST"),
+                 ("F", "CE", "CE vs. F"), ("CE", "SET", "SET vs. CE")]
     for idx, (prev, curr, label) in enumerate(phi_steps):
         cells = []
         for seed in SEEDS:
@@ -381,7 +381,7 @@ def render_pairs_two_slm(phi_per_arm_seed):
 
 
 def render_single_seed_scoretable(scores):
-    lines = [r"\begin{scoretable}{Mô hình}"]
+    lines = [r"\begin{scoretable}{Model}"]
     best = {"acc": max(scores[arm]["acc"] for arm in ARMS), "err": min(scores[arm]["err"] for arm in ARMS)}
     cells = []
     for arm in ARMS:
@@ -422,7 +422,7 @@ def main():
     ])
 
     fig_lihua_full = render_dataset_figure(
-        "LiHua-World (toàn tập 635 câu)",
+        "LiHua-World (full 635 questions)",
         "deepseek-flash",
         lihua_full_phi,
         lihua_full_qwen,
@@ -430,7 +430,7 @@ def main():
         err_cfg={"ymin": 22, "ymax": 33, "ticks": [22, 24, 26, 28, 30, 32]},
     )
     fig_mhr_full = render_dataset_figure(
-        "MultiHop-RAG (toàn tập 2.556 câu)",
+        "MultiHop-RAG (full 2,556 questions)",
         "gemini-3.5-flash-lite",
         mhr_full_phi,
         mhr_full_qwen,

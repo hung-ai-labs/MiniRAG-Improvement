@@ -1,27 +1,26 @@
-"""Kiểm chứng offline rằng Bảng 1 (ladder C0 -> baseline -> +F -> +CE -> +SET) là kết quả chạy thật.
+"""Offline verifier confirming Table 1 (ladder C0 -> baseline -> +F -> +CE -> +SET) is authentic.
 
-Không gọi API nào, không ghi đè file kết quả nào (mọi bước tính lại chạy trong thư mục tạm).
+Makes zero API calls and overwrites no result files (all recomputations run in a temp dir).
 
-    python -m reproduce.verify_results                 # ~2-5 phút, cả Qwen và Phi
-    python -m reproduce.verify_results --recapture 20  # thêm: chạy lại truy hồi MiniRAG từ index
-                                                       # cho 20 câu đầu (cần torch, tải all-MiniLM-L6-v2)
+    python -m reproduce.verify_results                 # ~2-5 min, both Qwen and Phi
+    python -m reproduce.verify_results --recapture 20  # also re-run MiniRAG retrieval from index
+                                                       # for the first 20 questions (needs torch)
 
-Với mỗi SLM (qwen, phi_ropefix), trên 435 câu ngoài dev:
+For each SLM (qwen, phi_ropefix) on the 435 held-out questions:
 
-  [1] TABLE     tính lại ACC/ERR/McNemar từ answers.jsonl + judgments_deepseek.jsonl
-                -> phải trùng results.json đã lưu.
-  [2] CONTEXT   dựng lại context của 5 cấu hình từ index + pool truy hồi + scorer
-                -> sha256 của contexts.jsonl phải trùng build.json.
-  [3] ANSWER    với từng câu trả lời: (a) context_sha256 khớp contexts.jsonl; (b) tính lại sha256
-                của request body (prompt rag_response + context + câu hỏi + seed) -> phải trùng
-                body_sha256; (c) raw.json là phản hồi gốc của server vLLM (id chatcmpl-*, model,
-                timestamp created, usage) và chứa đúng câu trả lời.
-  [4] JUDGE     với từng phán quyết: tính lại sha256 request gửi DeepSeek (prompt chấm + câu hỏi +
-                gold + câu trả lời) -> phải có hoá đơn ok=True trong deepseek/calls.jsonl
-                (usage token, chi phí do API trả về).
-  [5] SCORER    huấn luyện lại scorer chỉ trên dev200 -> hệ số phải trùng model đã dùng cho non-dev.
-  [6] RECAPTURE (tuỳ chọn) chạy lại truy hồi gốc của MiniRAG trên index của SLM, câu trả lời phân
-                tích từ khoá lấy từ cache (LLM bị cấm gọi) -> context phải trùng từng byte.
+  [1] TABLE     recompute ACC/ERR/McNemar from answers.jsonl + judgments_deepseek.jsonl
+                -> must match stored results.json.
+  [2] CONTEXT   rebuild contexts of all 5 configs from index + retrieval pool + scorer
+                -> sha256 of contexts.jsonl must match build.json.
+  [3] ANSWER    for every answer: (a) context_sha256 matches contexts.jsonl; (b) recomputed
+                request body sha256 (rag_response + context + question + seed) matches
+                body_sha256; (c) raw.json is an authentic vLLM response (chatcmpl-*, model,
+                created, usage) containing the exact answer.
+  [4] JUDGE     for every verdict: recomputed DeepSeek request sha256 (judge prompt + question
+                + gold + answer) has an ok=True receipt in deepseek/calls.jsonl.
+  [5] SCORER    retrain scorer on dev200 only -> weights must match the non-dev model.
+  [6] RECAPTURE (optional) re-run native MiniRAG retrieval on the SLM index with cached
+                keyword parsing (LLM calls blocked) -> contexts must match byte-for-byte.
 """
 import argparse
 import json
@@ -55,7 +54,7 @@ def child(recapture):
     from reproduce.evidence_set.deepseek_judge import LEDGER, MODEL as JMODEL
     split = 'nondev'
     real = pipeline.ladder(split)
-    print(f"\n=== {SPEC['name']}  (index {SPEC['index']}, kết quả {real.relative_to(ROOT)})", flush=True)
+    print(f"\n=== {SPEC['name']}  (index {SPEC['index']}, results {real.relative_to(ROOT)})", flush=True)
     good = True
     with tempfile.TemporaryDirectory(prefix='verify-') as tmp:
         tmp = Path(tmp)
@@ -70,7 +69,7 @@ def child(recapture):
             pipeline.report(split)
         a, b = json.loads((tmp / 'ladder/results.json').read_text()), json.loads((real / 'results.json').read_text())
         t = a['table']['all']
-        good &= ok('[1] TABLE tính lại == results.json', a == b,
+        good &= ok('[1] TABLE recomputed == results.json', a == b,
                    ', '.join(f"{arm} {t[arm]['accurate']['mean']:.2f}" for arm in pipeline.ARMS))
 
         # [2] CONTEXT
@@ -78,7 +77,7 @@ def child(recapture):
         with contextlib.redirect_stdout(io.StringIO()):
             pipeline.build(split)
         got = json.loads((tmp / 'ladder/build.json').read_text())['contexts_sha256']
-        good &= ok('[2] CONTEXT dựng lại, sha256 == build.json', got == stored, got[:16])
+        good &= ok('[2] CONTEXT rebuilt, sha256 == build.json', got == stored, got[:16])
 
     # [3] ANSWER
     template = runpy.run_path(str(ROOT / 'minirag/prompt.py'))['PROMPTS']['rag_response']
@@ -112,10 +111,10 @@ def child(recapture):
         created.append(raw['created'])
     span = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     rounds = sorted({r['round'] for r in answers})
-    good &= ok('[3] ANSWER context -> request body -> phản hồi server', not bad,
-               f"{len(answers)} câu trả lời ({len(rounds)} lượt sinh), {len(set(r['body_sha256'] for r in answers if r['body_sha256']))} "
-               f"request khác nhau, model server {dict(served)}, created {span(min(created))} -> {span(max(created))}"
-               + (f", {fail} fail_response không gọi LLM" if fail else '') + (f', LỖI {dict(bad)}' if bad else ''))
+    good &= ok('[3] ANSWER context -> request body -> server response', not bad,
+               f"{len(answers)} answers ({len(rounds)} runs), {len(set(r['body_sha256'] for r in answers if r['body_sha256']))} "
+               f"unique requests, served model {dict(served)}, created {span(min(created))} -> {span(max(created))}"
+               + (f", {fail} fail_response (no LLM call)" if fail else '') + (f', ERRORS {dict(bad)}' if bad else ''))
 
     # [4] JUDGE
     jt = judge_template()
@@ -139,9 +138,9 @@ def child(recapture):
             tok += rc['usage']['total_tokens']
     passes = Counter(j['judge_pass'] for j in judg)
     # identical prompts (same answer judged in 2 passes) share one request hash; count distinct receipts
-    good &= ok('[4] JUDGE mỗi phán quyết có hoá đơn DeepSeek', miss == 0,
-               f"{len(judg)} phán quyết (pass {dict(sorted(passes.items()))}), "
-               f"{len({(j['id'], j['prediction_sha256']) for j in judg})} câu trả lời khác nhau"
+    good &= ok('[4] JUDGE every verdict has a DeepSeek receipt', miss == 0,
+               f"{len(judg)} verdicts (passes {dict(sorted(passes.items()))}), "
+               f"{len({(j['id'], j['prediction_sha256']) for j in judg})} unique answers"
                + (f', THIẾU {miss}' if miss else ''))
 
     # [5] SCORER
@@ -160,8 +159,8 @@ def child(recapture):
             old = pickle.load(open(QUICK / f'models/{m}_allfolds.pkl', 'rb'))
             lr_n, lr_o = new.steps[-1][1], old.steps[-1][1]
             diffs[m] = float(max(np.abs(lr_n.coef_ - lr_o.coef_).max(), np.abs(lr_n.intercept_ - lr_o.intercept_).max()))
-        good &= ok('[5] SCORER huấn luyện lại trên dev200 == model đã dùng', all(v < 1e-6 for v in diffs.values()),
-                   ', '.join(f'{m} max|Δhệ số|={v:.1e}' for m, v in diffs.items()))
+        good &= ok('[5] SCORER retrained on dev200 == used model', all(v < 1e-6 for v in diffs.values()),
+                   ', '.join(f'{m} max|Δcoeff|={v:.1e}' for m, v in diffs.items()))
 
     # [6] RECAPTURE
     if recapture:
@@ -198,8 +197,8 @@ def recapture_check(limit):
             new = {r['id']: r for r in lines(tmp / f'pools_nondev{tag}_0of1.jsonl')}
         same = sum(new[i]['context_sha256'] == stored[i]['context_sha256'] and
                    new[i]['baseline_kept'] == stored[i]['baseline_kept'] for i in new)
-        good &= ok(f'[6] RECAPTURE {profile}: truy hồi lại từ index == pool đã lưu', same == len(new) == limit,
-                   f'{same}/{len(new)} câu trùng từng byte')
+        good &= ok(f'[6] RECAPTURE {profile}: re-retrieved from index == stored pool', same == len(new) == limit,
+                   f'{same}/{len(new)} questions match byte-for-byte')
     return good
 
 
@@ -215,7 +214,7 @@ def main():
         env = {**os.environ, 'MINIRAG_EVSET_SLM': slm}
         cmd = [sys.executable, '-m', 'reproduce.verify_results', '--slm', slm, '--recapture', str(a.recapture)]
         codes.append(subprocess.run(cmd, cwd=ROOT, env=env).returncode)
-    print('\nKẾT LUẬN:', 'TẤT CẢ KIỂM TRA ĐỀU ĐẠT' if not any(codes) else 'CÓ KIỂM TRA KHÔNG ĐẠT (xem FAIL ở trên)')
+    print('\nRESULT:', 'ALL CHECKS PASSED' if not any(codes) else 'SOME CHECKS FAILED (see FAIL above)')
     sys.exit(1 if any(codes) else 0)
 
 
